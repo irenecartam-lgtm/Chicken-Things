@@ -9,6 +9,7 @@ public static class SauceFX
     private static Material ringMaterial;
     private static Material blobMaterial;
     private static Material plusMaterial;
+    private static Material splatMaterial;
     private static Mesh sphereMesh;
     private static Mesh cylinderMesh;
     private static readonly Dictionary<Color, Material> litMaterials = new Dictionary<Color, Material>();
@@ -20,6 +21,8 @@ public static class SauceFX
         ringMaterial = null;
         blobMaterial = null;
         plusMaterial = null;
+        splatMaterial = null;
+        splatSprite = null;
         sphereMesh = null;
         cylinderMesh = null;
         litMaterials.Clear();
@@ -46,6 +49,13 @@ public static class SauceFX
     {
         if (blobMaterial == null) blobMaterial = MakeParticleMaterial(MakeTexture(Shape.Blob));
         return blobMaterial;
+    }
+
+    // Mancha de salsa con forma de "splash": centro irregular, brazos y gotitas alrededor.
+    public static Material SplatMaterial()
+    {
+        if (splatMaterial == null) splatMaterial = MakeParticleMaterial(MakeTexture(Shape.Splat));
+        return splatMaterial;
     }
 
     // Cruz "+" suave, como las de curacion de Overwatch.
@@ -109,7 +119,7 @@ public static class SauceFX
         return new Material(shader) { mainTexture = texture };
     }
 
-    private enum Shape { Soft, Ring, Blob, Plus }
+    private enum Shape { Soft, Ring, Blob, Plus, Splat }
 
     private static Texture2D MakeTexture(Shape shape)
     {
@@ -153,6 +163,33 @@ public static class SauceFX
                         float horizontal = Mathf.Clamp01((arm - ay) / soft + 0.5f) * Mathf.Clamp01((len - ax) / soft + 0.5f);
                         float vertical = Mathf.Clamp01((arm - ax) / soft + 0.5f) * Mathf.Clamp01((len - ay) / soft + 0.5f);
                         a = Mathf.Max(horizontal, vertical);
+                        break;
+                    }
+
+                    case Shape.Splat:
+                    {
+                        // Contorno irregular: radio base + ondulaciones + brazos largos que acaban en punta.
+                        float th = Mathf.Atan2(ny, nx);
+                        float arms = Mathf.Pow(Mathf.Max(0f, Mathf.Cos(7f * th)), 6f) * 0.38f
+                                   + Mathf.Pow(Mathf.Max(0f, Mathf.Cos(11f * th + 1.3f)), 8f) * 0.22f
+                                   + Mathf.Pow(Mathf.Max(0f, Mathf.Cos(4f * th + 2.1f)), 10f) * 0.3f;
+                        float edge = 0.34f + 0.07f * Mathf.Sin(5f * th + 1f) + 0.05f * Mathf.Sin(9f * th + 2f) + arms;
+                        a = Mathf.Clamp01((edge - d) / 0.06f);
+
+                        // Gotitas sueltas alrededor.
+                        for (int k = 0; k < 7; k++)
+                        {
+                            float ang = k * 0.9f + 0.4f;
+                            float dist = 0.72f + 0.08f * (k % 2);
+                            float rad = 0.06f + 0.03f * (k % 3);
+                            float ddx = nx - Mathf.Cos(ang) * dist, ddy = ny - Mathf.Sin(ang) * dist;
+                            float dd = Mathf.Sqrt(ddx * ddx + ddy * ddy);
+                            a = Mathf.Max(a, Mathf.Clamp01((rad - dd) / 0.04f));
+                        }
+
+                        shade = Mathf.Lerp(1f, 0.78f, Mathf.Clamp01(d));
+                        float sx = nx + 0.2f, sy = ny - 0.2f;                     // brillo suave
+                        shade = Mathf.Min(1f, shade + 0.18f * Mathf.Exp(-(sx * sx + sy * sy) / 0.08f));
                         break;
                     }
 
@@ -257,28 +294,60 @@ public static class SauceFX
         return result;
     }
 
-    // Manchas de salsa en el suelo alrededor de un punto. Crecen de golpe, aguantan un poco y se encogen.
+    // Manchas de salsa en el suelo alrededor de un punto: "splashes" planos que aparecen de golpe,
+    // aguantan un poco y se desvanecen.
     public static void GroundStains(Vector3 center, float radius, Color color, int count, float minSize, float maxSize, float hold)
     {
-        Mesh mesh = SphereMesh();
-        Material mat = LitMaterial(color);
+        float life = hold + 1.5f;
 
-        for (int i = 0; i < count; i++)
+        ParticleSystem ps = NewSystem("ManchasSalsa", null, center, SplatMaterial());
+        ParticleSystem.MainModule main = ps.main;
+        main.loop = false;
+        main.startLifetime = life;
+        main.startSpeed = 0f;
+        main.startSize = 1f;
+        main.startColor = Color.white;
+        main.maxParticles = Mathf.Max(count, 4);
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 0f;
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.enabled = false;
+
+        // Aparece con un "pop" rapido y se desvanece al final.
+        ParticleSystem.SizeOverLifetimeModule sz = ps.sizeOverLifetime;
+        sz.enabled = true;
+        sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.2f), new Keyframe(0.05f, 1.05f), new Keyframe(0.12f, 1f), new Keyframe(1f, 0.85f)));
+
+        ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = MakeGradient(
+            WithAlpha(color, 0.95f),
+            WithAlpha(color, 0.95f),
+            WithAlpha(color, 0.9f),
+            WithAlpha(color, 0f));
+
+        ps.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.HorizontalBillboard;
+        ps.Play();
+
+        for (int n = 0; n < count; n++)
         {
             Vector2 disc = Random.insideUnitCircle * radius;
             Vector3 spot = center + new Vector3(disc.x, 0f, disc.y);
             float y = GroundY(spot, center.y);
 
-            GameObject holder = new GameObject("MachaSalsa");
-            holder.transform.position = new Vector3(spot.x, y + 0.02f, spot.z);
-
-            float size = Random.Range(minSize, maxSize);
-            AddFlatBlob(holder.transform, mesh, mat, Vector3.zero, size, 0.1f);
-
-            Puddle puddle = holder.AddComponent<Puddle>();
-            puddle.Begin(0.12f);
-            puddle.FadeOut(hold * Random.Range(0.8f, 1.2f), 1.5f);
+            ParticleSystem.EmitParams ep = new ParticleSystem.EmitParams();
+            ep.position = new Vector3(spot.x, y + 0.03f + n * 0.002f, spot.z);   // un pelin distintas alturas: sin parpadeos entre manchas
+            ep.startSize = Random.Range(minSize, maxSize) * 2.2f;
+            ep.startLifetime = life * Random.Range(0.8f, 1.1f);
+            ep.rotation = Random.Range(0f, 360f);
+            ep.startColor = Color.white;
+            ps.Emit(ep, 1);
         }
+
+        Object.Destroy(ps.gameObject, life * 1.2f + 0.5f);
     }
 
     // Esfera aplastada (una mancha) hija de "parent".
@@ -299,9 +368,11 @@ public static class SauceFX
     // ---------------------------------------------------------- Salpicaduras
 
     // Chorro de gotas de salsa que sale hacia "direction" y cae por la gravedad.
-    public static void Splat(Vector3 position, Vector3 direction, Color color, int count, float speed, float size)
+    public static void Splat(Vector3 position, Vector3 direction, Color color, int count, float speed, float size, bool splash = true)
     {
         if (direction.sqrMagnitude < 0.0001f) direction = Vector3.up;
+
+        if (splash) SplashBurst(position, color, size);
 
         ParticleSystem ps = NewSystem("Salpicadura", null, position, BlobMaterial());
         ps.transform.rotation = Quaternion.LookRotation(direction.normalized);   // el cono sale por su eje Z
@@ -338,8 +409,158 @@ public static class SauceFX
         sz.enabled = true;
         sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.5f));
 
+        // Gotas alargadas en el sentido del movimiento (chorros), no bolitas redondas.
+        ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
+        pr.renderMode = ParticleSystemRenderMode.Stretch;
+        pr.velocityScale = 0.05f;
+        pr.lengthScale = 2.6f;
+        pr.cameraVelocityScale = 0f;
+
         ps.Play();
         Object.Destroy(ps.gameObject, 3f);
+    }
+
+    // Splash de salsa: una mancha con forma de salpicadura que aparece de golpe en el punto de impacto,
+    // de cara a la camara, y se desvanece (como el "splash" de un dibujo animado).
+    public static void SplashBurst(Vector3 position, Color color, float size)
+    {
+        ParticleSystem ps = NewSystem("Splash", null, position, SplatMaterial());
+
+        ParticleSystem.MainModule main = ps.main;
+        main.loop = false;
+        main.duration = 0.1f;
+        main.startLifetime = 0.5f;
+        main.startSpeed = 0f;
+        main.startSize = size * 7f;
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startColor = Color.white;
+        main.maxParticles = 4;
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)1) });
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.enabled = false;
+
+        ParticleSystem.SizeOverLifetimeModule sz = ps.sizeOverLifetime;
+        sz.enabled = true;
+        sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+            new Keyframe(0f, 0.35f), new Keyframe(0.18f, 1f), new Keyframe(1f, 1.15f)));
+
+        ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = MakeGradient(
+            WithAlpha(color, 1f),
+            WithAlpha(color, 1f),
+            WithAlpha(Darker(color, 0.9f), 0.7f),
+            WithAlpha(Darker(color, 0.8f), 0f));
+
+        ps.Play();
+        Object.Destroy(ps.gameObject, 1.5f);
+    }
+
+    private static Sprite splatSprite;
+
+    // Sprite del splash (la misma textura que usan las manchas). Un metro de lado a escala 1.
+    public static Sprite SplatSprite()
+    {
+        if (splatSprite == null)
+        {
+            Texture2D tex = (Texture2D)SplatMaterial().mainTexture;
+            splatSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width);
+        }
+        return splatSprite;
+    }
+
+    // Gotitas que van soltando las balas mientras vuelan, hijas de la bala.
+    public static ParticleSystem FlightDroplets(Transform parent, Color color)
+    {
+        ParticleSystem ps = NewSystem("GotasBala", parent, parent.position, BlobMaterial());
+
+        ParticleSystem.MainModule main = ps.main;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.4f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startColor = Color.white;
+        main.gravityModifier = 1f;
+        main.maxParticles = 40;
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 45f;
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.12f;
+
+        ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = MakeGradient(
+            WithAlpha(color, 1f),
+            WithAlpha(color, 1f),
+            WithAlpha(Darker(color, 0.85f), 0.8f),
+            WithAlpha(Darker(color, 0.7f), 0f));
+
+        ParticleSystem.SizeOverLifetimeModule sz = ps.sizeOverLifetime;
+        sz.enabled = true;
+        sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.3f));
+
+        ps.Play();
+        return ps;
+    }
+
+    // Rojo del ketchup (el disparo normal, sin salsa).
+    public static readonly Color Ketchup = new Color(0.82f, 0.06f, 0.05f);
+
+    // Chorrito que sale de la boquilla al disparar: gotas alargadas hacia delante y un pequeño splash.
+    public static void MuzzleSquirt(Vector3 position, Vector3 direction, Color color)
+    {
+        if (direction.sqrMagnitude < 0.0001f) return;
+
+        ParticleSystem ps = NewSystem("Chorrito", null, position, BlobMaterial());
+        ps.transform.rotation = Quaternion.LookRotation(direction.normalized);
+
+        ParticleSystem.MainModule main = ps.main;
+        main.loop = false;
+        main.duration = 0.1f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.15f, 0.3f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startColor = Color.white;
+        main.gravityModifier = 0.8f;
+        main.maxParticles = 12;
+
+        ParticleSystem.EmissionModule emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)7) });
+
+        ParticleSystem.ShapeModule shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 14f;
+        shape.radius = 0.02f;
+
+        ParticleSystem.ColorOverLifetimeModule col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = MakeGradient(
+            WithAlpha(color, 1f),
+            WithAlpha(color, 1f),
+            WithAlpha(Darker(color, 0.85f), 0.8f),
+            WithAlpha(Darker(color, 0.7f), 0f));
+
+        ParticleSystemRenderer pr = ps.GetComponent<ParticleSystemRenderer>();
+        pr.renderMode = ParticleSystemRenderMode.Stretch;
+        pr.velocityScale = 0.05f;
+        pr.lengthScale = 2.4f;
+        pr.cameraVelocityScale = 0f;
+
+        ps.Play();
+        Object.Destroy(ps.gameObject, 1.5f);
+
+        // Splashito pegado a la boquilla.
+        SplashBurst(position + direction.normalized * 0.12f, color, 0.035f);
     }
 
     // Destello de luz que se apaga rapido.
@@ -490,7 +711,7 @@ public static class SauceFX
 
         // 3) Salsa roja que salta por los aires, y chispas naranjas.
         Splat(position, Vector3.up, sauceRed, 26, radius * 2.4f, 0.3f);
-        Splat(position, Vector3.up, new Color(1f, 0.7f, 0.2f), 18, radius * 3.5f, 0.1f);
+        Splat(position, Vector3.up, new Color(1f, 0.7f, 0.2f), 18, radius * 3.5f, 0.1f, false);
 
         // 4) Manchas de salsa que se quedan en el suelo un rato.
         GroundStains(position, radius * 0.75f, sauceRed, 7, radius * 0.18f, radius * 0.42f, 2.5f);
@@ -506,8 +727,8 @@ public static class SauceFX
     public static void PepperBurst(Vector3 position, Vector3 direction)
     {
         Vector3 dir = (-direction + Vector3.up * 0.5f).normalized;
-        Splat(position, dir, new Color(0.08f, 0.08f, 0.08f), 8, 3.2f, 0.09f);
-        Splat(position, dir, new Color(0.6f, 0.6f, 0.58f), 5, 4.2f, 0.06f);
+        Splat(position, dir, new Color(0.08f, 0.08f, 0.08f), 8, 3.2f, 0.09f, false);
+        Splat(position, dir, new Color(0.6f, 0.6f, 0.58f), 5, 4.2f, 0.06f, false);
         FlashLight(position, new Color(0.9f, 0.9f, 0.85f), 2f, 0.8f, 0.12f);
     }
 }

@@ -195,7 +195,7 @@ public class CameraController : MonoBehaviour
         foreach (RaycastHit hit in Physics.SphereCastAll(pivot, collisionRadius, dir, dist,
                                                          collisionMask, QueryTriggerInteraction.Ignore))
         {
-            if (ShouldIgnore(hit.collider)) continue;
+            if (ShouldIgnore(hit.collider) || IgnoreForCamera(hit.collider)) continue;
             if (hit.distance > 0f && hit.distance < closest) closest = hit.distance;
         }
         return pivot + dir * closest;
@@ -207,6 +207,12 @@ public class CameraController : MonoBehaviour
         if (target != null && c.transform.IsChildOf(target)) return true;
         if (weapon != null && c.transform.IsChildOf(weapon)) return true;
         return c.GetComponentInParent<Bullet>() != null;
+    }
+
+    // La camara no se aparta por enemigos ni bolitas que pasan por medio (solo por suelo y paredes).
+    private static bool IgnoreForCamera(Collider c)
+    {
+        return c.GetComponentInParent<EnemyHealth>() != null || c.GetComponentInParent<DebrisPickup>() != null;
     }
 
     private void SetBodyHidden(bool hide)

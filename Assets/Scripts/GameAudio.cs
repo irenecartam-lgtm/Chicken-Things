@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 // Se crea solo y sobrevive a los cambios de escena. Uso desde cualquier script:
 //     GameAudio.Play(Sfx.Explosion);
 //     GameAudio.Play(Sfx.Hit, transform.position, 0.7f);   // con posicion: baja de volumen con la distancia y suena a izquierda/derecha
-// Menu: musica tranquila. Juego: musica rapida de combate. Tecla M: silenciar / activar la musica.
+// Menu: musica tranquila. Juego: musica rapida de combate. Tecla N: silenciar / activar la musica.
 public enum Sfx
 {
     Shoot, Hit, EnemyDie, Explosion, Heal, Pickup, WaveStart, WaveClear, Hurt, GameOver,
@@ -23,7 +23,7 @@ public class GameAudio : MonoBehaviour
     public static float sfxVolume = 0.8f;
     public static float musicVolume = 0.3f;
     public static float musicDuck = 1f;   // 0 = musica callada (lo usa el video de intro)
-    public static Key muteMusicKey = Key.M;
+    public static Key muteMusicKey = Key.N;   // la M ya es "menu principal" en pausa
 
     private const int SR = 32000;       // frecuencia de muestreo (mono)
     private const int VoiceCount = 14;  // efectos que pueden sonar a la vez

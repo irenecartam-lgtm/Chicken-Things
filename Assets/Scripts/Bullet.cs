@@ -27,6 +27,10 @@ public class Bullet : MonoBehaviour
     private float bounceRange;
 
     // Enemigos que esta bala ya ha golpeado: no se repiten ni la frenan al rebotar.
+    [Header("Aspecto")]
+    [Tooltip("Tamaño en metros del splash que vuela.")]
+    public float splashSize = 0.6f;
+
     private readonly HashSet<EnemyHealth> hitEnemies = new HashSet<EnemyHealth>();
 
     // La llama PlayerShooting justo despues de instanciar la bala.
@@ -39,11 +43,56 @@ public class Bullet : MonoBehaviour
         bounceRange = SauceInventory.PepperRange;
 
         // Con una salsa activa la bolita se tine de su color.
-        if (SauceInventory.TryGetActiveColor(out Color sauceColor))
-        {
-            TintBullet(sauceColor);
-            AddTrail(sauceColor);
-        }
+        // La bola del prefab no se ve: la bala es un splash (del color de la salsa activa, o ketchup).
+        Color color = SauceInventory.TryGetActiveColor(out Color sauceColor) ? sauceColor : SauceFX.Ketchup;
+
+        foreach (Renderer r in GetComponentsInChildren<Renderer>())
+            r.enabled = false;
+
+        BuildSplashVisual(color);
+        AddTrail(color);
+    }
+
+    private Transform visual;
+    private float spin;
+    private float pulse;
+
+    // Splash que vuela: una mancha de salsa de cara a la camara que gira, con gotitas detras.
+    private void BuildSplashVisual(Color color)
+    {
+        GameObject go = new GameObject("SplashBala");
+        go.transform.SetParent(transform, false);
+        visual = go.transform;
+
+        // Tamaño en el mundo ~0.6 m, sea cual sea la escala del prefab.
+        float parentScale = Mathf.Max(0.0001f, transform.lossyScale.x);
+        visual.localScale = Vector3.one * (splashSize / parentScale);
+
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = SauceFX.SplatSprite();
+        sr.color = color;
+        sr.sortingOrder = 10;
+
+        spin = Random.Range(0f, 360f);
+        pulse = Random.Range(0f, 6.28f);
+
+        SauceFX.FlightDroplets(transform, color);
+    }
+
+    private void LateUpdate()
+    {
+        if (visual == null) return;
+
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        spin += 280f * Time.deltaTime;
+        pulse += 18f * Time.deltaTime;
+
+        // De cara a la camara, girando, con un latido pequeño para que parezca liquido.
+        visual.rotation = cam.transform.rotation * Quaternion.Euler(0f, 0f, spin);
+        float parentScale = Mathf.Max(0.0001f, transform.lossyScale.x);
+        visual.localScale = Vector3.one * (splashSize * (1f + 0.12f * Mathf.Sin(pulse)) / parentScale);
     }
 
     // Estela del color de la salsa detras de la bala.
@@ -130,12 +179,21 @@ public class Bullet : MonoBehaviour
             if (impactEffect != null)
                 Instantiate(impactEffect, hit.point, Quaternion.LookRotation(hit.normal));
 
+            // Sin salsa activa: splash de ketchup en el enemigo.
+            if (!SauceInventory.TryGetActiveColor(out _))
+                SauceFX.Splat(hit.point, (-transform.forward + Vector3.up * 0.7f).normalized, SauceFX.Ketchup, 8, 3f, 0.12f);
+
             // Pimienta negra: en vez de morir, la bala sale hacia otro enemigo.
             if (TryBounce(hit.point)) return;
         }
-        else if (impactEffect != null)
+        else
         {
-            Instantiate(impactEffect, hit.point, Quaternion.LookRotation(hit.normal));
+            if (impactEffect != null)
+                Instantiate(impactEffect, hit.point, Quaternion.LookRotation(hit.normal));
+
+            // Contra el suelo o una pared: una manchita de ketchup.
+            if (!SauceInventory.TryGetActiveColor(out _))
+                SauceFX.SplashBurst(hit.point + hit.normal * 0.05f, SauceFX.Ketchup, 0.07f);
         }
 
         Destroy(gameObject);

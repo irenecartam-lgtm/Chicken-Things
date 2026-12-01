@@ -89,6 +89,17 @@ public class WaveSpawner : MonoBehaviour
     public int EnemiesAlive => alive.Count;
     public int RemainingToSpawn => Mathf.Max(0, totalThisWave - spawnedThisWave);
 
+    // Enemigos que faltan para acabar la oleada en curso (vivos + los que aun no han salido). 0 si no hay oleada en curso.
+    public int EnemiesLeftInWave
+    {
+        get
+        {
+            if (!waveInProgress) return 0;
+            Prune();
+            return alive.Count + RemainingToSpawn;
+        }
+    }
+
     // Oleada que hay que guardar: la actual si esta en curso, o la siguiente si acabas de limpiar una.
     public int WaveToResume => waveInProgress ? currentWave : currentWave + 1;
 
@@ -98,6 +109,7 @@ public class WaveSpawner : MonoBehaviour
     private Transform player;
     private bool waveInProgress;
     private bool started;
+    private int resumeCount;   // al cargar partida: enemigos que quedaban (0 = oleada entera)
 
     private void Start()
     {
@@ -127,8 +139,9 @@ public class WaveSpawner : MonoBehaviour
     }
 
     // Para cargar partida: vuelve a empezar la oleada indicada, sin los enemigos que hubiera.
-    public void RestartAtWave(int wave)
+    public void RestartAtWave(int wave, int enemiesLeft = 0)
     {
+        resumeCount = Mathf.Max(0, enemiesLeft);
         currentWave = Mathf.Max(1, wave) - 1;   // RunWaves() suma 1 antes de lanzar
         waveInProgress = false;
         spawnedThisWave = 0;
@@ -185,7 +198,8 @@ public class WaveSpawner : MonoBehaviour
 
     private IEnumerator RunWave(int wave)
     {
-        totalThisWave = enemiesPerWave + enemiesAddedPerWave * (wave - 1);
+        totalThisWave = resumeCount > 0 ? resumeCount : enemiesPerWave + enemiesAddedPerWave * (wave - 1);
+        resumeCount = 0;
         spawnedThisWave = 0;
 
         float interval = Mathf.Max(minSpawnInterval,
@@ -243,7 +257,9 @@ public class WaveSpawner : MonoBehaviour
         GameObject prefab = flyer ? flyerPrefab : roller ? rollerPrefab : enemyPrefab;
         if (flyer) position += Vector3.up * flyerSpawnHeight;
 
-        alive.Add(Instantiate(prefab, position, Quaternion.identity));
+        GameObject spawned = Instantiate(prefab, position, Quaternion.identity);
+        if (!flyer) spawned.AddComponent<StuckRescue>();   // desatasca a los enemigos de tierra
+        alive.Add(spawned);
     }
 
     // Elige un punto de la bolsa barajada y lo dispersa un poco.

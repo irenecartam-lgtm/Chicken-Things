@@ -427,7 +427,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 005abff9f6c37834c8b691bfa61d2251, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MainMenu
-  cover: {fileID: 1123654545905528598, guid: d5c2f223d1d3cba42b8e44930bb366ea, type: 3}
+  cover: {fileID: 21300000, guid: 645e235a6b1615a42879cb116ff52aa6, type: 3}
   gameSceneName: SampleScene
   optionSize: 44
   optionSpacing: 62

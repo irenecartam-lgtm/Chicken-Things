@@ -79,6 +79,13 @@ public class GameManager : MonoBehaviour
 
         // R reinicia la partida desde la pausa o desde el Game Over.
         if ((isPaused || isGameOver) && kb.rKey.wasPressedThisFrame) RestartGame();
+
+        // M = menu principal, Q = salir (lo que dicen los carteles de pausa y Game Over).
+        if (isPaused || isGameOver)
+        {
+            if (kb.mKey.wasPressedThisFrame) GoToMenu();
+            if (kb.qKey.wasPressedThisFrame) QuitGame();
+        }
     }
 
     // ------------------------------------------- Acciones (teclas y botones)
@@ -243,6 +250,8 @@ public class GameManager : MonoBehaviour
             score = score,
             life = life,
             playerPosition = pc.transform.position,
+            bolitas = SauceInventory.Instance != null ? SauceInventory.Instance.bolitas : 0,
+            enemiesLeft = spawner != null ? spawner.EnemiesLeftInWave : 0,
             wave = wave
         };
         SaveSystem.Save(data);
@@ -261,6 +270,7 @@ public class GameManager : MonoBehaviour
 
         score = data.score;
         life = Mathf.Clamp(data.life, 1, maxLife);
+        if (SauceInventory.Instance != null) SauceInventory.Instance.bolitas = data.bolitas;
 
         // Recoloca al jugador y le quita cualquier velocidad que llevase.
         PlayerController pc = FindFirstObjectByType<PlayerController>();
@@ -284,7 +294,7 @@ public class GameManager : MonoBehaviour
         if (data.wave > 0)
         {
             WaveSpawner spawner = FindFirstObjectByType<WaveSpawner>();
-            if (spawner != null) spawner.RestartAtWave(data.wave);
+            if (spawner != null) spawner.RestartAtWave(data.wave, data.enemiesLeft);
         }
 
         // Si estabas en Game Over o en pausa, la partida vuelve a estar en marcha.
