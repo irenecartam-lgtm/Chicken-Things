@@ -3,6 +3,7 @@ using UnityEngine;
 // CROQUETA: se acerca despacio, se para a apuntar (tiembla) y sale rodando en linea recta
 // hacia donde estaba el jugador. Rebota contra paredes y enemigos y, al acabar la carga,
 // se queda mareada un momento (es cuando es mas facil darle).
+[DefaultExecutionOrder(-100)]   // su Awake va antes que el de EnemyHealth, que guarda el color original
 [RequireComponent(typeof(Rigidbody))]
 [RequireComponent(typeof(EnemyHealth))]
 public class EnemyRoller : MonoBehaviour
@@ -53,8 +54,29 @@ public class EnemyRoller : MonoBehaviour
     private Vector3 modelStartPos;
     private Quaternion modelStartRot;
 
+    [Header("Color de reserva")]
+    [Tooltip("Si el modelo llega sin textura (aparece blanco), se pinta de este color de rebozado dorado.")]
+    public Color fallbackColor = new Color(0.80f, 0.52f, 0.20f);
+
+    // El modelo del FBX referencia sus texturas por una ruta de otro ordenador: si no estan en el proyecto, sale blanco.
+    private void FixUntexturedMaterials()
+    {
+        foreach (Renderer r in GetComponentsInChildren<Renderer>())
+        {
+            foreach (Material m in r.materials)   // instancias propias de esta croqueta
+            {
+                if (m == null || m.mainTexture != null) continue;
+
+                m.color = fallbackColor;
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", fallbackColor);
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.2f);
+            }
+        }
+    }
+
     private void Awake()
     {
+        FixUntexturedMaterials();
         rb = GetComponent<Rigidbody>();
         rb.freezeRotation = true;
 
