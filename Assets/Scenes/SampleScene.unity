@@ -50881,6 +50881,10 @@ PrefabInstance:
       value: 25
       objectReference: {fileID: 0}
     - target: {fileID: 1898030118997231578, guid: ddbe6e81dd14b3849acb214270dc85d2, type: 3}
+      propertyPath: soupWave
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1898030118997231578, guid: ddbe6e81dd14b3849acb214270dc85d2, type: 3}
       propertyPath: ringRadius
       value: 66
       objectReference: {fileID: 0}

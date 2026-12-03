@@ -58,7 +58,7 @@ public class WaveSpawner : MonoBehaviour
     [Header("Evento: la sopa")]
     [Tooltip("En esta oleada no salen enemigos normales: el enemigo es la sopa que inunda el mapa.")]
     public bool soupEnabled = true;
-    public int soupWave = 1;   // PRUEBA: luego cambiar a 3
+    public int soupWave = 4;   
 
     [Tooltip("Cartel en pantalla al empezar y al terminar cada oleada.")]
     public bool showBanner = true;

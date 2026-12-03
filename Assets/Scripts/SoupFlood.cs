@@ -19,11 +19,11 @@ public class SoupFlood : MonoBehaviour
 
     [Header("Montaña de pure")]
     public float mountainRadius = 24f;
-    public float mountainHeight = 10f;
+    public float mountainHeight = 12f;
 
     [Header("Caldo")]
     [Tooltip("Altura maxima del caldo sobre el suelo. Tiene que ser menor que la altura de la montaña.")]
-    public float maxLevel = 6.5f;
+    public float maxLevel = 4.5f;
 
     public bool Finished { get; private set; }
 
@@ -39,6 +39,8 @@ public class SoupFlood : MonoBehaviour
     private bool flooding;
 
     private Mesh domeMesh;
+    private GameObject mountainObj;
+    private bool loggedDeath;
     private Text titleText, bigText;
     private ParticleSystem steam, bubbles;
 
@@ -96,6 +98,7 @@ public class SoupFlood : MonoBehaviour
         // 1) La montaña sube del suelo mientras empieza la cuenta atras.
         Vector3 spot = PickMountainSpot();
         GameObject mountain = BuildMountain(spot);
+        mountainObj = mountain;
         HideDecorUnder(spot, mountainRadius * 1.05f);
         GameAudio.Play(Sfx.Rumble);
         StartCoroutine(ScaleY(mountain.transform, 0.02f, 1f, 2.5f, true));
@@ -241,8 +244,27 @@ public class SoupFlood : MonoBehaviour
             e.TakeBurnDamage(100000);
         }
 
-        if (GameManager.instance != null && playerCol != null && playerCol.bounds.min.y + 0.15f < level)
+        if (GameManager.instance != null && playerCol != null && playerCol.bounds.min.y + 0.15f < level && !PlayerOnDryGround())
+        {
+            if (!loggedDeath)
+            {
+                loggedDeath = true;
+                Debug.Log($"[SoupFlood] Jugador tocado por la sopa: pies y={playerCol.bounds.min.y:0.00}, nivel sopa y={level:0.00}, montaña pos={(mountainObj != null ? mountainObj.transform.position.ToString() : "-")}");
+            }
             GameManager.instance.TakeDamage(9999);
+        }
+    }
+
+    // El jugador esta a salvo si esta pisando la montaña en un punto que queda por encima del caldo.
+    private bool PlayerOnDryGround()
+    {
+        if (mountainObj == null) return false;
+        Vector3 origin = new Vector3(playerCol.bounds.center.x, playerCol.bounds.min.y + 0.6f, playerCol.bounds.center.z);
+        RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 2.5f, ~0, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit h in hits)
+            if (h.collider.transform.IsChildOf(mountainObj.transform) && h.point.y > level + 0.1f)
+                return true;
+        return false;
     }
 
     private void UpdateFloaters()
