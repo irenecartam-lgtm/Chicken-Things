@@ -251,7 +251,7 @@ public class WaveSpawner : MonoBehaviour
 
         bool roller = !flyer
                    && rollerPrefab != null
-                   && currentWave >= rollerFromWave
+                   && currentWave >= Mathf.Max(rollerFromWave, 3)   // las croquetas nunca salen antes de la oleada 3 (aunque la escena diga otra cosa)
                    && Random.value < rollerChance;
 
         GameObject prefab = flyer ? flyerPrefab : roller ? rollerPrefab : enemyPrefab;
