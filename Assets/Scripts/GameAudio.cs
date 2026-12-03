@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 public enum Sfx
 {
     Shoot, Hit, EnemyDie, Explosion, Heal, Pickup, WaveStart, WaveClear, Hurt, GameOver,
-    MenuOpen, MenuTick, MenuDeny, SauceOn, SauceOff, Ignite, Splat, Pepper, Intro
+    MenuOpen, MenuTick, MenuDeny, SauceOn, SauceOff, Ignite, Splat, Pepper, Intro, Rumble, Alarm
 }
 
 public class GameAudio : MonoBehaviour
@@ -433,6 +433,22 @@ public class GameAudio : MonoBehaviour
                 b = Buf(0.2f);
                 Tone(b, 0f, 0.14f, 420f, 130f, 0.7f, 18f, 0);
                 Noise(b, 0f, 0.1f, 0.5f, 25f, 2500f, 800f);
+                break;
+
+            case Sfx.Rumble:
+                // Temblor grave: sube la montaña de pure.
+                b = Buf(3.2f);
+                Noise(b, 0f, 3.1f, 0.9f, 0.4f, 200f, 80f);
+                Tone(b, 0f, 3.1f, 48f, 36f, 0.8f, 0.25f, 0, 0.4f);
+                Noise(b, 0.2f, 0.4f, 0.6f, 6f, 600f, 150f);
+                Noise(b, 1.4f, 0.4f, 0.6f, 6f, 600f, 150f);
+                break;
+
+            case Sfx.Alarm:
+                // Sirena de aviso: la sopa empieza a subir.
+                b = Buf(1.5f);
+                for (int i = 0; i < 4; i++)
+                    Tone(b, i * 0.36f, 0.34f, i % 2 == 0 ? 620f : 830f, i % 2 == 0 ? 640f : 850f, 0.5f, 1.2f, 2, 0.01f);
                 break;
 
             case Sfx.Intro:

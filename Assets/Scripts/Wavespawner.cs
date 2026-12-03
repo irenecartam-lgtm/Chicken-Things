@@ -55,6 +55,11 @@ public class WaveSpawner : MonoBehaviour
     public float delayBeforeFirstWave = 2f;
     public float delayBetweenWaves = 4f;
 
+    [Header("Evento: la sopa")]
+    [Tooltip("En esta oleada no salen enemigos normales: el enemigo es la sopa que inunda el mapa.")]
+    public bool soupEnabled = true;
+    public int soupWave = 1;   // PRUEBA: luego cambiar a 3
+
     [Tooltip("Cartel en pantalla al empezar y al terminar cada oleada.")]
     public bool showBanner = true;
 
@@ -110,6 +115,7 @@ public class WaveSpawner : MonoBehaviour
     private bool waveInProgress;
     private bool started;
     private int resumeCount;   // al cargar partida: enemigos que quedaban (0 = oleada entera)
+    private SoupFlood activeSoup;
 
     private void Start()
     {
@@ -150,6 +156,8 @@ public class WaveSpawner : MonoBehaviour
         if (!started) return;   // aun no ha arrancado: Start() arrancara desde currentWave
 
         StopAllCoroutines();
+        if (activeSoup != null) Destroy(activeSoup.gameObject);
+        activeSoup = null;
         foreach (GameObject e in alive)
             if (e != null) Destroy(e);
         alive.Clear();
@@ -196,8 +204,34 @@ public class WaveSpawner : MonoBehaviour
         }
     }
 
+    // Oleada especial: sube una montaña de pure, cuenta atras de 15 s y se inunda de caldo. Todo lo que toca el caldo muere.
+    private IEnumerator RunSoupWave(int wave)
+    {
+        totalThisWave = 1;      // el unico "enemigo" es la sopa (asi el contador de la pantalla marca 1)
+        spawnedThisWave = 0;
+        resumeCount = 0;
+
+        Debug.Log($"[WaveSpawner] Oleada {wave}: LA SOPA.");
+        GameAudio.Play(Sfx.WaveStart);
+
+        if (showBanner)
+            WaveBanner.Show($"OLEADA {wave}: LA SOPA", "¡Sube a la montaña de puré!");
+
+        activeSoup = SoupFlood.Begin(player);
+        while (activeSoup != null && !activeSoup.Finished) yield return null;
+
+        activeSoup = null;
+        spawnedThisWave = totalThisWave;
+    }
+
     private IEnumerator RunWave(int wave)
     {
+        if (soupEnabled && wave == soupWave)
+        {
+            yield return StartCoroutine(RunSoupWave(wave));
+            yield break;
+        }
+
         totalThisWave = resumeCount > 0 ? resumeCount : enemiesPerWave + enemiesAddedPerWave * (wave - 1);
         resumeCount = 0;
         spawnedThisWave = 0;
