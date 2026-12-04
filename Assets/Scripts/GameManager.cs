@@ -37,9 +37,11 @@ public class GameManager : MonoBehaviour
 
     public bool IsGameOver => isGameOver;
     public bool IsPaused => isPaused;
+    public bool IsVictory => isVictory;
 
     private bool isGameOver = false;
     private bool isPaused = false;
+    private bool isVictory = false;
     private float invulnerableUntil = 0f;
     private PlayerHealthHUD hud;
 
@@ -174,7 +176,7 @@ public class GameManager : MonoBehaviour
 
     public void TakeDamage(int amount)
     {
-        if (isGameOver) return;
+        if (isGameOver || isVictory) return;
         if (Time.time < invulnerableUntil) return;   // inmunidad corta tras un golpe
 
         invulnerableUntil = Time.time + invulnerableTime;
@@ -224,6 +226,27 @@ public class GameManager : MonoBehaviour
 
         Time.timeScale = 0f;
         if (hud != null) hud.ShowGameOver();
+    }
+
+    // Victoria (la llama el jefe al morir). Espera un momento para que se vea la explosion y luego congela.
+    public void Victory(float delay = 1.5f)
+    {
+        if (isGameOver || isVictory) return;
+        isVictory = true;
+        StartCoroutine(VictoryRoutine(delay));
+    }
+
+    private IEnumerator VictoryRoutine(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+
+        isGameOver = true;   // asi R / M / Q funcionan igual que en el Game Over
+        GameAudio.Play(Sfx.WaveClear);
+        Debug.Log("VICTORIA");
+
+        SetGameplayEnabled(false);
+        Time.timeScale = 0f;
+        if (hud != null) hud.ShowVictory(score);
     }
 
     // ------------------------------------------------------------ Guardado
@@ -300,6 +323,7 @@ public class GameManager : MonoBehaviour
         // Si estabas en Game Over o en pausa, la partida vuelve a estar en marcha.
         isGameOver = false;
         isPaused = false;
+        isVictory = false;
         Time.timeScale = 1f;
         invulnerableUntil = Time.time + 1f;
 
@@ -307,6 +331,7 @@ public class GameManager : MonoBehaviour
         if (hud != null)
         {
             hud.HideGameOver();
+            hud.HideVictory();
             hud.HidePause();
             hud.ShowMessage(data.wave > 0 ? "Partida cargada - Oleada " + data.wave : "Partida cargada");
         }

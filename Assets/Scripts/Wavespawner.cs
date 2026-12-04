@@ -60,6 +60,14 @@ public class WaveSpawner : MonoBehaviour
     public bool soupEnabled = true;
     public int soupWave = 4;   
 
+    [Header("Jefe final: El Pollo")]
+    [Tooltip("Prefab del jefe. Si se deja vacio no hay jefe y las oleadas siguen sin fin.")]
+    public GameObject bossPrefab;
+    [Tooltip("En esta oleada sale el jefe (solo, sin enemigos normales). Al matarlo: victoria.")]
+    public int bossWave = 6;
+    [Tooltip("Altura desde la que cae el jefe al aparecer.")]
+    public float bossSpawnHeight = 10f;
+
     [Tooltip("Cartel en pantalla al empezar y al terminar cada oleada.")]
     public bool showBanner = true;
 
@@ -193,6 +201,9 @@ public class WaveSpawner : MonoBehaviour
             yield return StartCoroutine(RunWave(currentWave));
             waveInProgress = false;
 
+            // Despues del jefe no hay mas oleadas: la victoria la lanza el propio jefe al morir.
+            if (IsBossWave(currentWave)) yield break;
+
             Debug.Log($"[WaveSpawner] Oleada {currentWave} limpiada.");
 
             GameAudio.Play(Sfx.WaveClear);
@@ -224,8 +235,43 @@ public class WaveSpawner : MonoBehaviour
         spawnedThisWave = totalThisWave;
     }
 
+    private bool IsBossWave(int wave) => bossPrefab != null && wave == bossWave;
+
+    // Oleada final: solo el jefe. Cae del cielo y la oleada acaba cuando muere.
+    private IEnumerator RunBossWave(int wave)
+    {
+        totalThisWave = 1;
+        spawnedThisWave = 0;
+        resumeCount = 0;
+
+        Debug.Log($"[WaveSpawner] Oleada {wave}: EL POLLO.");
+        GameAudio.Play(Sfx.Alarm);
+
+        if (showBanner)
+            WaveBanner.Show("EL POLLO", "El jefe final ha llegado");
+
+        yield return new WaitForSeconds(1.5f);
+
+        Vector3 position = PickPosition() + Vector3.up * bossSpawnHeight;
+        alive.Add(Instantiate(bossPrefab, position, Quaternion.identity));
+        spawnedThisWave = 1;
+
+        while (true)
+        {
+            Prune();
+            if (alive.Count == 0) yield break;
+            yield return null;
+        }
+    }
+
     private IEnumerator RunWave(int wave)
     {
+        if (IsBossWave(wave))
+        {
+            yield return StartCoroutine(RunBossWave(wave));
+            yield break;
+        }
+
         if (soupEnabled && wave == soupWave)
         {
             yield return StartCoroutine(RunSoupWave(wave));

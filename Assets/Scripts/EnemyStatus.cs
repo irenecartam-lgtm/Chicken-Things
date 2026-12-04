@@ -46,6 +46,7 @@ public class EnemyStatus : MonoBehaviour
     private EnemyController controller;
     private EnemyFlyer flyer;
     private EnemyRoller roller;
+    private EnemyBoss boss;
 
     // Quemado
     private float burnLeft, burnTimer, burnInterval = 0.8f;
@@ -61,6 +62,7 @@ public class EnemyStatus : MonoBehaviour
     private float controllerPatrolSpeed, controllerChaseSpeed;
     private float flyerFlySpeed, flyerDiveSpeed, flyerOrbitSpeed;
     private float rollerSpeed, rollerChargeSpeed;
+    private float bossSpeed, bossChargeSpeed;
 
     // Pegado al suelo (queso)
     private float rootLeft;
@@ -76,7 +78,7 @@ public class EnemyStatus : MonoBehaviour
     private float bodyHeight;
     private RigidbodyConstraints savedConstraints;
     private bool savedGravity;
-    private bool chaserWasOn, controllerWasOn, flyerWasOn, rollerWasOn;
+    private bool chaserWasOn, controllerWasOn, flyerWasOn, rollerWasOn, bossWasOn;
 
     private enum TintKind { None, Burn, Cheese, Honey }
     private TintKind tint = TintKind.None;
@@ -89,6 +91,7 @@ public class EnemyStatus : MonoBehaviour
         controller = GetComponent<EnemyController>();
         flyer = GetComponent<EnemyFlyer>();
         roller = GetComponent<EnemyRoller>();
+        boss = GetComponent<EnemyBoss>();
         flickerSeed = Random.value * 100f;
 
         if (health != null) health.OnDied += HandleDied;
@@ -370,6 +373,13 @@ public class EnemyStatus : MonoBehaviour
             roller.speed = rollerSpeed * f;
             roller.chargeSpeed = rollerChargeSpeed * f;
         }
+        if (boss != null)
+        {
+            bossSpeed = boss.speed;
+            bossChargeSpeed = boss.chargeSpeed;
+            boss.speed = bossSpeed * f;
+            boss.chargeSpeed = bossChargeSpeed * f;
+        }
 
         BuildHoney();
     }
@@ -394,6 +404,11 @@ public class EnemyStatus : MonoBehaviour
         {
             roller.speed = rollerSpeed;
             roller.chargeSpeed = rollerChargeSpeed;
+        }
+        if (boss != null)
+        {
+            boss.speed = bossSpeed;
+            boss.chargeSpeed = bossChargeSpeed;
         }
 
         DetachSystem(ref honeyDrips, 1.5f);
@@ -500,6 +515,8 @@ public class EnemyStatus : MonoBehaviour
         flyerWasOn = flyer != null && flyer.enabled;
         rollerWasOn = roller != null && roller.enabled;
         if (roller != null) roller.enabled = false;
+        bossWasOn = boss != null && boss.enabled;
+        if (boss != null) boss.enabled = false;
         if (chaser != null) chaser.enabled = false;
         if (controller != null) controller.enabled = false;
         if (flyer != null) flyer.enabled = false;
@@ -539,6 +556,7 @@ public class EnemyStatus : MonoBehaviour
         if (controller != null && controllerWasOn) controller.enabled = true;
         if (flyer != null && flyerWasOn) flyer.enabled = true;
         if (roller != null && rollerWasOn) roller.enabled = true;
+        if (boss != null && bossWasOn) boss.enabled = true;
 
         ReleaseCheese();
     }

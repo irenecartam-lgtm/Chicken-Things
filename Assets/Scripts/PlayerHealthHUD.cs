@@ -26,6 +26,8 @@ public class PlayerHealthHUD : MonoBehaviour
     private Text lifeLabel;
     private GameObject gameOverPanel;
     private GameObject pausePanel;
+    private GameObject victoryPanel;
+    private Text victoryScore;
     private Text toast;
     private float toastUntil;
 
@@ -111,6 +113,7 @@ public class PlayerHealthHUD : MonoBehaviour
 
         BuildGameOverPanel(canvasGO.transform);
         BuildPausePanel(canvasGO.transform);
+        BuildVictoryPanel(canvasGO.transform);
 
         // Aviso temporal arriba en el centro (partida guardada / cargada).
         toast = NewText("Aviso", canvasGO.transform, "", 34, new Color(1f, 1f, 1f, 0f));
@@ -157,6 +160,17 @@ public class PlayerHealthHUD : MonoBehaviour
     {
         gameOver = false;
         if (gameOverPanel != null) gameOverPanel.SetActive(false);
+    }
+
+    public void ShowVictory(int score)
+    {
+        if (victoryScore != null) victoryScore.text = "Puntos: " + score;
+        if (victoryPanel != null) victoryPanel.SetActive(true);
+    }
+
+    public void HideVictory()
+    {
+        if (victoryPanel != null) victoryPanel.SetActive(false);
     }
 
     public void ShowPause()
@@ -254,6 +268,35 @@ public class PlayerHealthHUD : MonoBehaviour
         hint2.rectTransform.anchoredPosition = new Vector2(0f, -135f);
 
         gameOverPanel.SetActive(false);
+    }
+
+    private void BuildVictoryPanel(Transform parent)
+    {
+        Image panel = NewImage("Victoria", parent, null, new Color(0f, 0f, 0f, 0.65f));
+        Stretch(panel.rectTransform, 0f);
+        victoryPanel = panel.gameObject;
+
+        Text title = NewText("Titulo", panel.transform, "¡HAS GANADO!", 110, new Color(1f, 0.8f, 0.2f));
+        title.rectTransform.anchorMin = title.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        title.rectTransform.sizeDelta = new Vector2(1400f, 200f);
+        title.rectTransform.anchoredPosition = new Vector2(0f, 120f);
+
+        Text sub = NewText("Subtitulo", panel.transform, "El nugget es la mejor forma de comer pollo", 44, Color.white);
+        sub.rectTransform.anchorMin = sub.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        sub.rectTransform.sizeDelta = new Vector2(1500f, 80f);
+        sub.rectTransform.anchoredPosition = new Vector2(0f, 20f);
+
+        victoryScore = NewText("Puntos", panel.transform, "", 44, new Color(1f, 0.8f, 0.2f));
+        victoryScore.rectTransform.anchorMin = victoryScore.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        victoryScore.rectTransform.sizeDelta = new Vector2(1000f, 80f);
+        victoryScore.rectTransform.anchoredPosition = new Vector2(0f, -60f);
+
+        Text hint = NewText("Opciones", panel.transform, "R: jugar otra vez     M: menu principal     Q: salir", 36, Color.white);
+        hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        hint.rectTransform.sizeDelta = new Vector2(1500f, 80f);
+        hint.rectTransform.anchoredPosition = new Vector2(0f, -150f);
+
+        victoryPanel.SetActive(false);
     }
 
     private void BuildPausePanel(Transform parent)
