@@ -12,6 +12,12 @@ public class EnemyChaser : MonoBehaviour
     public float acceleration = 20f;
     public float turnSpeed = 10f;
 
+    [Header("Zigzag (pollo al curry)")]
+    [Tooltip("0 = va recto al jugador. Si no, avanza en diagonal: se desvia este angulo a un lado y al otro alternando.")]
+    public float zigzagAngle = 0f;
+    [Tooltip("Segundos que aguanta cada diagonal antes de cambiar de lado.")]
+    public float zigzagPeriod = 1.1f;
+
     [Header("Suelo y pendientes")]
     public LayerMask groundMask = ~0;
     [Range(20f, 70f)] public float maxSlopeAngle = 55f;
@@ -31,12 +37,14 @@ public class EnemyChaser : MonoBehaviour
     private Transform player;
     private Vector3 groundNormal = Vector3.up;
     private float lastDamageTime = -999f;
+    private float zigzagOffset;
 
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
         col = GetComponent<Collider>();
         rb.freezeRotation = true;
+        zigzagOffset = Random.value * 10f;   // cada enemigo empieza por un lado distinto
 
         // Sin rozamiento, para no engancharse en las laderas.
         if (col != null)
@@ -109,6 +117,13 @@ public class EnemyChaser : MonoBehaviour
         if (toPlayer.sqrMagnitude < 0.01f) return;
 
         Vector3 direction = toPlayer.normalized;
+
+        // Zigzag: gira la direccion a izquierda o derecha, cambiando de lado cada zigzagPeriod segundos.
+        if (zigzagAngle > 0.1f)
+        {
+            bool left = Mathf.FloorToInt((Time.time + zigzagOffset) / Mathf.Max(0.1f, zigzagPeriod)) % 2 == 0;
+            direction = Quaternion.Euler(0f, left ? -zigzagAngle : zigzagAngle, 0f) * direction;
+        }
 
         if (isGrounded)
         {

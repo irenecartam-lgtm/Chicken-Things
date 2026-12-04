@@ -42,6 +42,16 @@ public class WaveSpawner : MonoBehaviour
     [Tooltip("Oleada a partir de la cual empiezan a aparecer croquetas.")]
     public int rollerFromWave = 3;
 
+    [Header("Pollo al curry (zigzag)")]
+    [Tooltip("Sale sin prefab: el modelo se construye por codigo.")]
+    public bool curryEnabled = true;
+
+    [Tooltip("Proporcion de pollos al curry sobre el total de la oleada.")]
+    [Range(0f, 1f)] public float curryChance = 0.3f;
+
+    [Tooltip("Oleada a partir de la cual empiezan a aparecer pollos al curry.")]
+    public int curryFromWave = 5;
+
     [Header("Ritmo de aparicion")]
     [Tooltip("Segundos entre un enemigo y el siguiente, en la primera oleada.")]
     public float spawnInterval = 1.2f;
@@ -59,14 +69,6 @@ public class WaveSpawner : MonoBehaviour
     [Tooltip("En esta oleada no salen enemigos normales: el enemigo es la sopa que inunda el mapa.")]
     public bool soupEnabled = true;
     public int soupWave = 4;   
-
-    [Header("Jefe final: El Pollo")]
-    [Tooltip("Prefab del jefe. Si se deja vacio no hay jefe y las oleadas siguen sin fin.")]
-    public GameObject bossPrefab;
-    [Tooltip("En esta oleada sale el jefe (solo, sin enemigos normales). Al matarlo: victoria.")]
-    public int bossWave = 6;
-    [Tooltip("Altura desde la que cae el jefe al aparecer.")]
-    public float bossSpawnHeight = 10f;
 
     [Tooltip("Cartel en pantalla al empezar y al terminar cada oleada.")]
     public bool showBanner = true;
@@ -201,9 +203,6 @@ public class WaveSpawner : MonoBehaviour
             yield return StartCoroutine(RunWave(currentWave));
             waveInProgress = false;
 
-            // Despues del jefe no hay mas oleadas: la victoria la lanza el propio jefe al morir.
-            if (IsBossWave(currentWave)) yield break;
-
             Debug.Log($"[WaveSpawner] Oleada {currentWave} limpiada.");
 
             GameAudio.Play(Sfx.WaveClear);
@@ -235,43 +234,8 @@ public class WaveSpawner : MonoBehaviour
         spawnedThisWave = totalThisWave;
     }
 
-    private bool IsBossWave(int wave) => bossPrefab != null && wave == bossWave;
-
-    // Oleada final: solo el jefe. Cae del cielo y la oleada acaba cuando muere.
-    private IEnumerator RunBossWave(int wave)
-    {
-        totalThisWave = 1;
-        spawnedThisWave = 0;
-        resumeCount = 0;
-
-        Debug.Log($"[WaveSpawner] Oleada {wave}: EL POLLO.");
-        GameAudio.Play(Sfx.Alarm);
-
-        if (showBanner)
-            WaveBanner.Show("EL POLLO", "El jefe final ha llegado");
-
-        yield return new WaitForSeconds(1.5f);
-
-        Vector3 position = PickPosition() + Vector3.up * bossSpawnHeight;
-        alive.Add(Instantiate(bossPrefab, position, Quaternion.identity));
-        spawnedThisWave = 1;
-
-        while (true)
-        {
-            Prune();
-            if (alive.Count == 0) yield break;
-            yield return null;
-        }
-    }
-
     private IEnumerator RunWave(int wave)
     {
-        if (IsBossWave(wave))
-        {
-            yield return StartCoroutine(RunBossWave(wave));
-            yield break;
-        }
-
         if (soupEnabled && wave == soupWave)
         {
             yield return StartCoroutine(RunSoupWave(wave));
@@ -334,10 +298,15 @@ public class WaveSpawner : MonoBehaviour
                    && currentWave >= Mathf.Max(rollerFromWave, 3)   // las croquetas nunca salen antes de la oleada 3 (aunque la escena diga otra cosa)
                    && Random.value < rollerChance;
 
+        bool curry = !flyer && !roller
+                  && curryEnabled
+                  && currentWave >= curryFromWave
+                  && Random.value < curryChance;
+
         GameObject prefab = flyer ? flyerPrefab : roller ? rollerPrefab : enemyPrefab;
         if (flyer) position += Vector3.up * flyerSpawnHeight;
 
-        GameObject spawned = Instantiate(prefab, position, Quaternion.identity);
+        GameObject spawned = curry ? CurryEnemy.Create(position) : Instantiate(prefab, position, Quaternion.identity);
         if (!flyer) spawned.AddComponent<StuckRescue>();   // desatasca a los enemigos de tierra
         alive.Add(spawned);
     }
