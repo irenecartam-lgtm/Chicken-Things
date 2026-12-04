@@ -42,6 +42,16 @@ public class WaveSpawner : MonoBehaviour
     [Tooltip("Oleada a partir de la cual empiezan a aparecer croquetas.")]
     public int rollerFromWave = 3;
 
+    [Header("Pollo al curry (zigzag)")]
+    [Tooltip("Sale sin prefab: el modelo se construye por codigo.")]
+    public bool curryEnabled = true;
+
+    [Tooltip("Proporcion de pollos al curry sobre el total de la oleada.")]
+    [Range(0f, 1f)] public float curryChance = 0.3f;
+
+    [Tooltip("Oleada a partir de la cual empiezan a aparecer pollos al curry.")]
+    public int curryFromWave = 5;
+
     [Header("Ritmo de aparicion")]
     [Tooltip("Segundos entre un enemigo y el siguiente, en la primera oleada.")]
     public float spawnInterval = 1.2f;
@@ -334,10 +344,15 @@ public class WaveSpawner : MonoBehaviour
                    && currentWave >= Mathf.Max(rollerFromWave, 3)   // las croquetas nunca salen antes de la oleada 3 (aunque la escena diga otra cosa)
                    && Random.value < rollerChance;
 
+        bool curry = !flyer && !roller
+                  && curryEnabled
+                  && currentWave >= curryFromWave
+                  && Random.value < curryChance;
+
         GameObject prefab = flyer ? flyerPrefab : roller ? rollerPrefab : enemyPrefab;
         if (flyer) position += Vector3.up * flyerSpawnHeight;
 
-        GameObject spawned = Instantiate(prefab, position, Quaternion.identity);
+        GameObject spawned = curry ? CurryEnemy.Create(position) : Instantiate(prefab, position, Quaternion.identity);
         if (!flyer) spawned.AddComponent<StuckRescue>();   // desatasca a los enemigos de tierra
         alive.Add(spawned);
     }
