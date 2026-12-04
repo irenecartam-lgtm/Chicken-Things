@@ -6,21 +6,23 @@ using UnityEngine.UI;
 // JEFE FINAL: EL POLLO.
 // Cae del cielo y va alternando: perseguir -> un ataque -> descanso (cuando es mas facil darle).
 // Ataques: SALTO APLASTANTE (cae donde estabas y hace daño en area),
-//          EMBESTIDA (tiembla y carga en linea recta) y CRIAS (saca fingers alrededor).
-// Con menos de la mitad de vida se enfada: va mas rapido, descansa menos y salta dos veces.
+//          EMBESTIDA (tiembla y carga en linea recta), BOLAS DE FUEGO (rafagas en abanico)
+//          y CRIAS (saca fingers alrededor). Mientras persigue tambien escupe alguna bola suelta.
+// Con menos de la mitad de vida se enfada: va mas rapido, descansa menos, salta dos veces
+// y escupe mas bolas.
 // Al morir: victoria.
 [RequireComponent(typeof(Rigidbody))]
 [RequireComponent(typeof(EnemyHealth))]
 public class EnemyBoss : MonoBehaviour
 {
     [Header("Movimiento")]
-    public float speed = 3f;
-    public float acceleration = 12f;
-    public float turnSpeed = 5f;
+    public float speed = 4.5f;
+    public float acceleration = 15f;
+    public float turnSpeed = 6f;
     [Tooltip("Segundos persiguiendo antes de cada ataque.")]
-    public float chaseTime = 2.5f;
+    public float chaseTime = 1.5f;
     [Tooltip("Segundos quieto despues de cada ataque.")]
-    public float recoverTime = 1.2f;
+    public float recoverTime = 0.8f;
 
     [Header("Salto aplastante")]
     public float stompWindup = 0.6f;
@@ -36,6 +38,20 @@ public class EnemyBoss : MonoBehaviour
     public float chargeTime = 1.3f;
     public int chargeDamage = 3;
     public float chargeShake = 0.1f;
+
+    [Header("Bolas de fuego")]
+    public float fireballWindup = 0.5f;
+    [Tooltip("Bolas por rafaga (en abanico). Enfadado saca 2 mas.")]
+    public int fireballsPerVolley = 3;
+    [Tooltip("Rafagas seguidas en cada ataque. Enfadado hace 1 mas.")]
+    public int fireballVolleys = 2;
+    [Tooltip("Angulo entre bola y bola del abanico.")]
+    public float fireballSpread = 15f;
+    public float fireballSpeed = 12f;
+    public int fireballDamage = 1;
+    public float fireballSize = 0.6f;
+    [Tooltip("Mientras persigue escupe una bola suelta cada estos segundos. 0 = no.")]
+    public float fireballWhileChasing = 1.5f;
 
     [Header("Crias")]
     [Tooltip("Enemigo que invoca (arrastra aqui el prefab del finger). Vacio = no invoca.")]
@@ -176,16 +192,17 @@ public class EnemyBoss : MonoBehaviour
                 if (enraged) yield return Stomp();   // enfadado: doble salto
             }
             else if (attack == 1) yield return Charge();
-            else yield return Summon();
+            else if (attack == 2) yield return Summon();
+            else yield return Fireballs();
 
             yield return Idle(recoverTime / Rage, "Descanso");
         }
     }
 
-    // 0 = salto, 1 = embestida, 2 = crias. No repite el mismo ataque dos veces seguidas.
+    // 0 = salto, 1 = embestida, 2 = crias, 3 = bolas de fuego. No repite el mismo ataque dos veces seguidas.
     private int PickAttack()
     {
-        List<int> options = new List<int> { 0, 1 };
+        List<int> options = new List<int> { 0, 1, 3 };
         if (minionPrefab != null && AliveMinions() < maxMinions) options.Add(2);
         if (options.Count > 1) options.Remove(lastAttack);
         return options[Random.Range(0, options.Count)];
@@ -210,12 +227,24 @@ public class EnemyBoss : MonoBehaviour
     {
         currentAction = "Perseguir";
         float t = 0f;
+        float shootTimer = fireballWhileChasing * 0.5f;
         while (t < duration)
         {
             t += Time.fixedDeltaTime;
             Vector3 dir = DirToPlayer();
             MoveHorizontal(dir * speed * Rage);
             Face(dir);
+
+            // Bola suelta de vez en cuando, para que no se pueda estar lejos tranquilo.
+            if (fireballWhileChasing > 0f)
+            {
+                shootTimer -= Time.fixedDeltaTime * Rage;
+                if (shootTimer <= 0f)
+                {
+                    shootTimer = fireballWhileChasing;
+                    ShootFan(1);
+                }
+            }
             yield return Fixed;
         }
     }
@@ -302,6 +331,55 @@ public class EnemyBoss : MonoBehaviour
             yield return Fixed;
         }
         charging = false;
+    }
+
+    private IEnumerator Fireballs()
+    {
+        currentAction = "Bolas de fuego";
+
+        // Aviso: se infla un momento antes de escupir.
+        float wind = fireballWindup / Rage;
+        float t = 0f;
+        while (t < wind)
+        {
+            t += Time.fixedDeltaTime;
+            MoveHorizontal(Vector3.zero);
+            Face(DirToPlayer());
+            Squash(1f + 0.2f * (t / wind));
+            yield return Fixed;
+        }
+        Squash(1f);
+
+        int volleys = fireballVolleys + (enraged ? 1 : 0);
+        int perVolley = fireballsPerVolley + (enraged ? 2 : 0);
+        for (int v = 0; v < volleys; v++)
+        {
+            ShootFan(perVolley);
+            yield return Idle(0.35f, "Bolas de fuego");
+        }
+    }
+
+    // Abanico de bolas hacia el jugador, saliendo de la parte alta del pollo.
+    private void ShootFan(int count)
+    {
+        if (player == null) return;
+
+        Bounds b = col != null ? col.bounds : new Bounds(transform.position + Vector3.up, Vector3.one * 2f);
+        Vector3 forward = DirToPlayer();
+        Vector3 origin = new Vector3(b.center.x, b.center.y + b.extents.y * 0.4f, b.center.z)
+                       + forward * (Mathf.Max(b.extents.x, b.extents.z) + 0.4f);
+
+        Vector3 aim = (player.position + Vector3.up * 0.5f) - origin;
+        if (aim.sqrMagnitude < 0.01f) aim = forward;
+
+        for (int i = 0; i < count; i++)
+        {
+            float angle = (i - (count - 1) * 0.5f) * fireballSpread;
+            Vector3 dir = Quaternion.AngleAxis(angle, Vector3.up) * aim.normalized;
+            BossFireball.Spawn(origin, dir, fireballSpeed, fireballDamage, fireballSize, transform);
+        }
+
+        GameAudio.Play(Sfx.Ignite, origin);
     }
 
     private IEnumerator Summon()
@@ -447,7 +525,7 @@ public class EnemyBoss : MonoBehaviour
         minions.Clear();
     }
 
-    // ------------------------------------------------------------ Barra de vida (abajo en el centro)
+    // ------------------------------------------------------------ Barra de vida (arriba en el centro)
     private void BuildBar()
     {
         barCanvas = new GameObject("BossBar_Canvas", typeof(Canvas), typeof(CanvasScaler));
@@ -461,10 +539,10 @@ public class EnemyBoss : MonoBehaviour
 
         Image bg = NewImage("Fondo", barCanvas.transform, new Color(0f, 0f, 0f, 0.75f));
         RectTransform bgRt = bg.rectTransform;
-        bgRt.anchorMin = bgRt.anchorMax = new Vector2(0.5f, 0f);
-        bgRt.pivot = new Vector2(0.5f, 0f);
+        bgRt.anchorMin = bgRt.anchorMax = new Vector2(0.5f, 1f);
+        bgRt.pivot = new Vector2(0.5f, 1f);
         bgRt.sizeDelta = new Vector2(900f, 34f);
-        bgRt.anchoredPosition = new Vector2(0f, 50f);
+        bgRt.anchoredPosition = new Vector2(0f, -120f);
 
         Image fill = NewImage("Vida", bg.transform, new Color(0.85f, 0.15f, 0.1f));
         barFill = fill.rectTransform;
