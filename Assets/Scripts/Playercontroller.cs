@@ -214,7 +214,10 @@ public class PlayerController : MonoBehaviour
         // Arbustos y guisantes se atraviesan, pero frenan (ver SlowPatch). El cambio es gradual para que no de tirones.
         Collider body = GetComponent<Collider>();
         Vector3 feet = body != null ? new Vector3(transform.position.x, body.bounds.min.y, transform.position.z) : transform.position;
-        slowSmooth = Mathf.MoveTowards(slowSmooth, SlowPatch.FactorAt(feet), 5f * Time.fixedDeltaTime);
+        // Frena rapido al entrar y suelta despacio al salir: asi el frenazo se nota aunque la mata sea pequeña.
+        float slowTarget = SlowPatch.FactorAt(feet);
+        float slowRate = slowTarget < slowSmooth ? 12f : 2.5f;
+        slowSmooth = Mathf.MoveTowards(slowSmooth, slowTarget, slowRate * Time.fixedDeltaTime);
         targetSpeed *= slowSmooth;
 
         if (isGrounded)

@@ -318,8 +318,9 @@ public class MapDecorator : MonoBehaviour
             Vector3 ext = mesh.bounds.extents;
             float radius = Mathf.Max(ext.x, ext.z) * s;
             float height = mesh.bounds.size.y * s;
-            if (objName == "Arbusto") SlowPatch.Register(go.transform, Mathf.Max(0.5f, radius * 0.9f), height, 0.45f);
-            else SlowPatch.Register(go.transform, Mathf.Max(0.35f, radius * 1.2f), height + 0.2f, 0.7f);
+            // Las matas son pequeñas: se amplia la zona para que el frenazo se note al cruzarlas.
+            if (objName == "Arbusto") SlowPatch.Register(go.transform, Mathf.Max(1.1f, radius * 2f), height + 0.8f, 0.4f);
+            else SlowPatch.Register(go.transform, Mathf.Max(0.8f, radius * 3f), height + 0.8f, 0.6f);
         }
     }
 

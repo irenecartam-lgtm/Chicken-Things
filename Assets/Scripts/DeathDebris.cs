@@ -20,9 +20,9 @@ public class DeathDebris : MonoBehaviour
     [Tooltip("Cada bote vale esto en bolitas: asi caen menos botes pero la cuenta total es la misma.")]
     public int bolitasPerBottle = 3;
     [Tooltip("Altura sobre el suelo a la que flotan los botes.")]
-    public float hoverHeight = 0.45f;
+    public float hoverHeight = 0.3f;
     [Tooltip("Tamaño del bote en metros.")]
-    public float bottleSize = 0.6f;
+    public float bottleSize = 0.45f;
     [Tooltip("Tope de botes a la vez en la escena (el modelo 3D tiene muchos triangulos).")]
     public int maxBottlesInScene = 45;
 

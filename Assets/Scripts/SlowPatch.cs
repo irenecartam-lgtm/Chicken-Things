@@ -20,6 +20,7 @@ public static class SlowPatch
     private static void ResetStatics()
     {
         patches.Clear();
+        logged = false;
     }
 
     // radius = hasta donde frena (en horizontal), height = altura del objeto (si saltas por encima, no frena),
@@ -30,8 +31,16 @@ public static class SlowPatch
     }
 
     // Multiplicador de velocidad para un jugador con los pies en "feet": 1 = sin frenar. Si hay varios, manda el que mas frena.
+    private static bool logged;
+
     public static float FactorAt(Vector3 feet)
     {
+        if (!logged)
+        {
+            logged = true;
+            Debug.Log("[SlowPatch] Zonas que frenan registradas: " + patches.Count);
+        }
+
         float result = 1f;
 
         for (int i = patches.Count - 1; i >= 0; i--)

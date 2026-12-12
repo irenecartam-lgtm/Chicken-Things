@@ -83,7 +83,7 @@ public class SauceBottle : MonoBehaviour
         {
             modelChecked = true;
             modelPrefab = Resources.Load<GameObject>(ModelResourceName);
-            if (modelPrefab != null) MeasureModel();
+            if (modelPrefab != null) { MeasureModel(); Debug.Log("[SauceBottle] Usando el modelo 3D ketchup_bottle (tapon arriba: " + (flipModel ? "dado la vuelta" : "tal cual") + ")."); }
             else Debug.Log("[SauceBottle] No hay Assets/Resources/" + ModelResourceName + ": se usa el bote hecho por codigo.");
         }
 
