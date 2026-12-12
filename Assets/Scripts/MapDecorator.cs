@@ -311,6 +311,16 @@ public class MapDecorator : MonoBehaviour
 
         GameObject go = NewDecor(objName, mesh, mats, pos, s, yaw);
         if (swayAmp > 0f) AddSway(go.transform, yaw, swayAmp);
+
+        // Se pueden atravesar, pero frenan al jugador (arbustos mas que guisantes).
+        if (objName == "Arbusto" || objName == "Guisante")
+        {
+            Vector3 ext = mesh.bounds.extents;
+            float radius = Mathf.Max(ext.x, ext.z) * s;
+            float height = mesh.bounds.size.y * s;
+            if (objName == "Arbusto") SlowPatch.Register(go.transform, Mathf.Max(0.5f, radius * 0.9f), height, 0.45f);
+            else SlowPatch.Register(go.transform, Mathf.Max(0.35f, radius * 1.2f), height + 0.2f, 0.7f);
+        }
     }
 
     // Bosque alrededor del mapa: arboles altos y densos que tapan el borde y llenan el horizonte.

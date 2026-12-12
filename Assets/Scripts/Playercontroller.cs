@@ -205,9 +205,17 @@ public class PlayerController : MonoBehaviour
         isGrounded = false;
     }
 
+    private float slowSmooth = 1f;
+
     private void Move()
     {
         float targetSpeed = isSprinting ? sprintSpeed : walkSpeed;
+
+        // Arbustos y guisantes se atraviesan, pero frenan (ver SlowPatch). El cambio es gradual para que no de tirones.
+        Collider body = GetComponent<Collider>();
+        Vector3 feet = body != null ? new Vector3(transform.position.x, body.bounds.min.y, transform.position.z) : transform.position;
+        slowSmooth = Mathf.MoveTowards(slowSmooth, SlowPatch.FactorAt(feet), 5f * Time.fixedDeltaTime);
+        targetSpeed *= slowSmooth;
 
         if (isGrounded)
         {

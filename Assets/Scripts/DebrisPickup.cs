@@ -5,7 +5,22 @@ using UnityEngine;
 // de SauceInventory. Los parametros (radios, velocidad...) se ajustan en SauceInventory.
 public class DebrisPickup : MonoBehaviour
 {
+    [Tooltip("Cuantas bolitas suma al recogerlo (un bote de salsa vale varias).")]
+    public int value = 1;
+
     private float age;
+    private bool popping;
+    private Vector3 popFrom, popTo;
+    private const float PopTime = 0.45f;
+
+    // El resto sale disparado desde donde murio el enemigo y cae en un arco hasta su sitio.
+    public void Launch(Vector3 from, Vector3 to)
+    {
+        popping = true;
+        popFrom = from;
+        popTo = to;
+        transform.position = from;
+    }
 
     private void Update()
     {
@@ -14,6 +29,16 @@ public class DebrisPickup : MonoBehaviour
 
         // Una pausa corta antes de poder cogerla: asi no se aspiran en el mismo instante de morir el enemigo.
         age += Time.deltaTime;
+
+        if (popping)
+        {
+            float k = Mathf.Clamp01(age / PopTime);
+            Vector3 p = Vector3.Lerp(popFrom, popTo, k);
+            p.y += Mathf.Sin(k * Mathf.PI) * 1.3f;
+            transform.position = p;
+            if (k >= 1f) popping = false;
+        }
+
         if (age < inv.pickupDelay) return;
 
         Transform player = inv.PlayerTransform;
@@ -25,7 +50,7 @@ public class DebrisPickup : MonoBehaviour
 
         if (distance <= inv.collectRadius)
         {
-            inv.Collect(1);
+            inv.Collect(value);
             Destroy(gameObject);
             return;
         }

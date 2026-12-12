@@ -14,6 +14,18 @@ public class DeathDebris : MonoBehaviour
     [Tooltip("Achatamiento contra el suelo. 1 = bolitas enteras, 0.3 = manchas planas.")]
     [Range(0.15f, 1f)] public float flatten = 0.45f;
 
+    [Header("Botes de salsa (en vez de bolitas)")]
+    [Tooltip("Si esta activo, lo que se recoge son botes de salsa que flotan y giran, en vez de bolitas en el suelo.")]
+    public bool useBottles = true;
+    [Tooltip("Cada bote vale esto en bolitas: asi caen menos botes pero la cuenta total es la misma.")]
+    public int bolitasPerBottle = 3;
+    [Tooltip("Altura sobre el suelo a la que flotan los botes.")]
+    public float hoverHeight = 0.45f;
+    [Tooltip("Tamaño del bote en metros.")]
+    public float bottleSize = 0.6f;
+    [Tooltip("Tope de botes a la vez en la escena (el modelo 3D tiene muchos triangulos).")]
+    public int maxBottlesInScene = 45;
+
     [Header("Colocacion")]
     [Tooltip("Radio del charco de restos alrededor del punto de muerte.")]
     public float scatterRadius = 0.7f;
@@ -63,6 +75,8 @@ public class DeathDebris : MonoBehaviour
 
     public void Burst()
     {
+        if (useBottles) { BurstBottles(); return; }
+
         Material mat = GetMaterial(bodyColor);
         Mesh mesh = GetMesh(shape);
         Vector3 center = transform.position;
@@ -89,7 +103,35 @@ public class DeathDebris : MonoBehaviour
             // Cada resto es una bolita que el jugador puede recoger (ver DebrisPickup).
             piece.AddComponent<DebrisPickup>();
 
-            Register(piece);
+            Register(piece, maxPiecesInScene);
+        }
+    }
+
+    // Botes de salsa: pieceCount bolitas repartidas en varios botes (cada uno con el color de una salsa).
+    private void BurstBottles()
+    {
+        int per = Mathf.Max(1, bolitasPerBottle);
+        int bottles = Mathf.Max(1, Mathf.RoundToInt(pieceCount / (float)per));
+        int total = Mathf.Max(bottles, pieceCount);
+
+        SauceInventory inv = SauceInventory.Instance;
+        Vector3 center = transform.position;
+
+        for (int i = 0; i < bottles; i++)
+        {
+            Vector2 disc = Random.insideUnitCircle * scatterRadius;
+            Vector3 spot = center + new Vector3(disc.x, 0f, disc.y);
+            Vector3 hover = new Vector3(spot.x, FindGroundY(spot) + hoverHeight, spot.z);
+
+            // Reparte las bolitas totales entre los botes (el primero se lleva el resto si no sale exacto).
+            int value = total / bottles + (i < total % bottles ? 1 : 0);
+
+            Color color = new Color(0.85f, 0.1f, 0.08f);
+            if (inv != null && inv.sauces != null && inv.sauces.Length > 0)
+                color = inv.sauces[Random.Range(0, inv.sauces.Length)].color;
+
+            GameObject bottle = SauceBottle.Create(center + Vector3.up * 0.5f, hover, color, bottleSize, value);
+            Register(bottle, maxBottlesInScene);
         }
     }
 
@@ -121,13 +163,13 @@ public class DeathDebris : MonoBehaviour
     }
 
     // Cola FIFO: al pasarse del tope, los restos mas antiguos se van borrando.
-    private void Register(GameObject piece)
+    private void Register(GameObject piece, int cap)
     {
         registry.Enqueue(piece);
 
         // Las bolitas recogidas se destruyen pero siguen en la cola: se limpian aqui
         // para que no cuenten contra el tope y borren bolitas validas antes de tiempo.
-        if (registry.Count > Mathf.Max(1, maxPiecesInScene))
+        if (registry.Count > Mathf.Max(1, cap))
         {
             List<GameObject> alive = new List<GameObject>();
             foreach (GameObject g in registry)
@@ -137,7 +179,7 @@ public class DeathDebris : MonoBehaviour
             foreach (GameObject g in alive) registry.Enqueue(g);
         }
 
-        while (registry.Count > Mathf.Max(1, maxPiecesInScene))
+        while (registry.Count > Mathf.Max(1, cap))
         {
             GameObject old = registry.Dequeue();
             if (old != null) Destroy(old);
