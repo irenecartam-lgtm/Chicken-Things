@@ -1,8 +1,13 @@
 using UnityEngine;
-
+// ENEMYCONTROLLER: enemigo con inteligencia de patrulla. Va entre dos puntos (A y B); si ve al jugador
+// lo persigue; si lo pierde de vista va a donde lo vio por ultima vez, mira alrededor y vuelve a patrullar.
+// Maquina de estados: Patrol -> Chase -> Search -> Return -> Patrol.
+// NOTA: ningun prefab de las oleadas lo usa ahora (esos usan EnemyChaser). Se conserva porque
+// EnemyStatus lo busca con GetComponent: no borrarlo sin tocar EnemyStatus.
 [RequireComponent(typeof(Rigidbody))]
 public class EnemyController : MonoBehaviour
 {
+    // Los 4 comportamientos: patrullar, perseguir al jugador, buscarlo donde se le vio por ultima vez, y volver a la ruta.
     public enum State { Patrol, Chase, Search, Return }
 
     [Header("Ruta de patrulla")]
@@ -53,6 +58,7 @@ public class EnemyController : MonoBehaviour
 
     private void Awake()
     {
+        // Se bloquea la rotacion fisica: el enemigo gira solo cuando lo decide el codigo.
         rb = GetComponent<Rigidbody>();
         rb.freezeRotation = true;
         homePosition = transform.position;
@@ -70,6 +76,7 @@ public class EnemyController : MonoBehaviour
             Debug.LogWarning($"[EnemyController] {name}: faltan puntos de patrulla. Se quedara quieto.");
     }
 
+    // Cada paso de fisica: mira si ve al jugador y ejecuta el comportamiento del estado actual.
     private void FixedUpdate()
     {
         bool canSeePlayer = CanSeePlayer();
@@ -178,6 +185,7 @@ public class EnemyController : MonoBehaviour
 
     // ---------- Movimiento ----------
 
+    // Acelera suavemente hacia un punto (solo en horizontal) y gira para mirarlo.
     private void MoveTowards(Vector3 target, float speed)
     {
         Vector3 direction = target - transform.position;
@@ -213,6 +221,7 @@ public class EnemyController : MonoBehaviour
 
     // ---------- Daño por contacto ----------
 
+    // Mientras toca al jugador le quita vida, como mucho una vez cada "damageCooldown" segundos.
     private void OnCollisionStay(Collision collision)
     {
         if (!collision.gameObject.CompareTag("Player")) return;
@@ -225,6 +234,7 @@ public class EnemyController : MonoBehaviour
 
     // ---------- Gizmos ----------
 
+    // Dibuja en el editor (solo al seleccionarlo) el alcance de vision y el cono: ayuda a ajustar los valores.
     private void OnDrawGizmosSelected()
     {
         Vector3 eye = transform.position + Vector3.up * eyeHeight;

@@ -1,7 +1,11 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-
+// ENEMYHEALTH: la vida de cualquier enemigo (pollo, alita, croqueta, curry, jefe...).
+// Recibe dano (disparos o quemadura), parpadea, lo empujan, avisa a la barra de vida y, al morir,
+// suma puntos, suelta los botes de salsa (DeathDebris) y se destruye.
+// Otros scripts se enganchan a sus eventos: EnemyHealthBar (OnHealthChanged) y EnemyStatus (OnDied).
+// Va en el prefab de cada enemigo.
 public class EnemyHealth : MonoBehaviour
 {
     // Todos los enemigos vivos. Las salsas (explosion, rebote) buscan aqui a los cercanos.
@@ -55,6 +59,8 @@ public class EnemyHealth : MonoBehaviour
         All.Clear();
     }
 
+    // Al crearse: guarda la vida, los renderers y el color/brillo original de cada material
+    // (para poder devolverlos a la normalidad tras un parpadeo o un tinte).
     private void Awake()
     {
         currentHealth = maxHealth;
@@ -79,6 +85,7 @@ public class EnemyHealth : MonoBehaviour
         }
     }
 
+    // Se apunta / se borra de la lista global "All" al activarse / desactivarse.
     private void OnEnable()
     {
         if (!All.Contains(this)) All.Add(this);
@@ -91,6 +98,8 @@ public class EnemyHealth : MonoBehaviour
 
     public void TakeDamage(int amount) => TakeDamage(amount, Vector3.zero);
 
+    // Recibe un golpe: resta vida, avisa a la barra de vida, parpadea, suena y empuja al enemigo.
+    // Si la vida llega a 0 muere.
     public void TakeDamage(int amount, Vector3 hitDirection)
     {
         if (isDead) return;
@@ -168,6 +177,7 @@ public class EnemyHealth : MonoBehaviour
         }
     }
 
+    // Parpadeo del golpe: todo el modelo se pone de "hitColor" un instante y luego vuelve a su color.
     private IEnumerator Flash()
     {
         flashing = true;
@@ -180,6 +190,7 @@ public class EnemyHealth : MonoBehaviour
         ApplyBaseColors();   // vuelve al color normal, o al del tinte si esta ardiendo / pegajoso
     }
 
+    // Muerte: sonido, avisa a los demas scripts (OnDied), da los puntos, suelta los botes de salsa y se destruye.
     private void Die()
     {
         isDead = true;

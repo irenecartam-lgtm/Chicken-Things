@@ -3,9 +3,17 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
-
+// SAUCEINVENTORY: el sistema de salsas. Cuenta los botes que recoge el jugador ("bolitas") y deja gastarlos
+// para activar una salsa con poder (fuego, miel, queso, mayonesa, explosion, rebote).
+// Como se conecta con el resto:
+//  - DebrisPickup / SauceBottle -> llaman a Collect(): suman al contador.
+//  - Bullet -> al impactar llama a OnBulletHit(): aplica el efecto de la salsa activa (via EnemyStatus).
+//  - SauceFX -> dibuja los efectos visuales de cada salsa.
+//  - GameManager -> guarda y carga el contador en la partida.
+// Las 6 salsas del juego.
 public enum SauceType { Buffalo, Honey, Cheese, Mayo, HotSauce, BlackPepper }
 
+// Datos de una salsa: nombre, coste, duracion, color y descripcion (se ajustan en el Inspector).
 [System.Serializable]
 public class SauceInfo
 {
@@ -272,6 +280,7 @@ public class SauceInventory : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    // Cada frame: recoge botes cercanos, gestiona el menu de salsas y la cuenta atras de la salsa activa.
     private void Update()
     {
         if (player == null)
@@ -341,6 +350,7 @@ public class SauceInventory : MonoBehaviour
         nextScrollTime = Time.unscaledTime + scrollCooldown;
     }
 
+    // Activa la salsa elegida si hay botes suficientes: los gasta y empieza su duracion.
     private void ConfirmSelection()
     {
         SauceInfo info = sauces[selected];
@@ -451,6 +461,7 @@ public class SauceInventory : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ HUD
+    // Crea por codigo todo el HUD (contador de botes, selector de salsas, barra de tiempo).
     private void BuildHud()
     {
         GameObject canvasGO = new GameObject("SauceHUD_Canvas", typeof(Canvas), typeof(CanvasScaler));

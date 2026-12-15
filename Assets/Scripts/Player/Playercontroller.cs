@@ -1,6 +1,10 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-
+// PLAYERCONTROLLER: el movimiento del jugador (el nugget). Camina, corre, salta y sube cuestas con fisica
+// (Rigidbody). Se mueve respecto a la camara (CameraController): W = hacia donde miras.
+// Detalles de "sensacion": salto corto si sueltas la tecla, margen para saltar justo al caer del borde
+// (coyote time) y salto "apuntado" si se pulsa justo antes de aterrizar (jump buffer).
+// Va en el objeto Player.
 [RequireComponent(typeof(Rigidbody))]
 public class PlayerController : MonoBehaviour
 {
@@ -73,6 +77,8 @@ public class PlayerController : MonoBehaviour
     private float lastGroundedTime = -999f;
     private const float LeaveGroundSpeed = 2f;   // si te alejas del suelo a mas de esto, estas saltando
 
+    // Preparacion: rotacion bloqueada, interpolacion (camara sin temblor) y un material sin rozamiento
+    // para que el jugador no se enganche en las laderas.
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
@@ -104,12 +110,14 @@ public class PlayerController : MonoBehaviour
             Debug.LogWarning("[PlayerController] Rigidbody Kinematic: ignorara la velocidad.");
     }
 
+    // Update (cada frame): lee el teclado y gira al personaje. La fisica va en FixedUpdate.
     private void Update()
     {
         ReadInput();
         Turn();
     }
 
+    // FixedUpdate (paso de fisica): mira si pisa suelo, salta si toca y se mueve.
     private void FixedUpdate()
     {
         CheckGround();
@@ -117,6 +125,7 @@ public class PlayerController : MonoBehaviour
         Move();
     }
 
+    // Lee WASD / flechas, Shift (correr) y Espacio (saltar). La direccion se calcula respecto a donde mira la camara.
     private void ReadInput()
     {
         Keyboard kb = Keyboard.current;
@@ -187,6 +196,7 @@ public class PlayerController : MonoBehaviour
         if (isGrounded || currentSlope <= maxJumpSlope) lastGroundedTime = Time.time;
     }
 
+    // Salta si se pidio (aunque fuera un instante antes) y se esta en el suelo (o se acaba de dejar: "coyote time").
     private void TryJump()
     {
         bool wantsJump = Time.time <= jumpBufferedUntil;
@@ -207,6 +217,8 @@ public class PlayerController : MonoBehaviour
 
     private float slowSmooth = 1f;
 
+    // Movimiento: en suelo sigue la pendiente y se pega a ella; en el aire manda la gravedad.
+    // La velocidad se reduce si se pisan arbustos o guisantes (SlowPatch).
     private void Move()
     {
         float targetSpeed = isSprinting ? sprintSpeed : walkSpeed;
@@ -253,6 +265,7 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    // Orienta al nugget: en 1a/3a persona mira donde mira la camara; en modo cenital, hacia el cursor.
     private void Turn()
     {
         if (cameraRig != null)

@@ -3,10 +3,14 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using TMPro;
-
+// GAMEMANAGER: el "director" de la partida. Guarda puntos y vida, gestiona la pausa, el Game Over,
+// la victoria, y el guardar / cargar partida. Los demas scripts le hablan a traves de GameManager.instance
+// (por ejemplo los enemigos llaman a TakeDamage / AddScore).
+// Crea solo el HUD de vida (PlayerHealthHUD) y lee las teclas: Esc/P pausa, K guarda, L carga,
+// R reinicia, M menu, Q salir. Va en un objeto de la escena.
 public class GameManager : MonoBehaviour
 {
-    public static GameManager instance;
+    public static GameManager instance;   // acceso rapido desde cualquier script: GameManager.instance
 
     [Header("Estado")]
     public int score = 0;
@@ -45,6 +49,7 @@ public class GameManager : MonoBehaviour
     private float invulnerableUntil = 0f;
     private PlayerHealthHUD hud;
 
+    // Solo puede haber un GameManager: si ya existe otro, este se descarta.
     private void Awake()
     {
         if (instance == null) instance = this;
@@ -69,6 +74,7 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    // Cada frame lee las teclas: pausa, guardar, cargar, reiniciar, menu y salir.
     private void Update()
     {
         Keyboard kb = Keyboard.current;
@@ -167,6 +173,7 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    // Suma puntos (los enemigos la llaman al morir).
     public void AddScore(int amount)
     {
         if (isGameOver) return;
@@ -174,6 +181,7 @@ public class GameManager : MonoBehaviour
         UpdateUI();
     }
 
+    // El jugador recibe dano. Tras un golpe hay una inmunidad corta; si la vida llega a 0, Game Over.
     public void TakeDamage(int amount)
     {
         if (isGameOver || isVictory) return;
@@ -208,6 +216,7 @@ public class GameManager : MonoBehaviour
         return healed;
     }
 
+    // Refresca los textos y la barra de vida de la pantalla.
     void UpdateUI()
     {
         if (scoreText != null) scoreText.text = "Puntos: " + score;
@@ -215,6 +224,7 @@ public class GameManager : MonoBehaviour
         if (hud != null) hud.SetLife(life, maxLife, false);
     }
 
+    // Fin de partida: bloquea los controles, congela el tiempo y muestra el cartel de Game Over.
     void GameOver()
     {
         isGameOver = true;
