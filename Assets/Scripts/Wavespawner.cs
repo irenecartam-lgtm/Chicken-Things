@@ -19,6 +19,11 @@ public class WaveSpawner : MonoBehaviour
     [Tooltip("Tope de enemigos vivos a la vez. Mientras se llega al tope, el goteo se pausa.")]
     public int maxAlive = 8;
 
+    [Header("Tabla de oleadas")]
+    [Tooltip("Si esta activo, cada oleada sale de la tabla fija del codigo (cantidad, mezcla, ritmo y velocidad) y se ignoran " +
+             "los valores sueltos de abajo. Asi los valores guardados en la escena no la pisan.")]
+    public bool useWaveTable = true;
+
     [Header("Enemigo volador (alita)")]
     [Tooltip("Prefab de la alita. Si se deja vacio solo salen enemigos de tierra.")]
     public GameObject flyerPrefab;
@@ -134,6 +139,44 @@ public class WaveSpawner : MonoBehaviour
     private bool started;
     private int resumeCount;   // al cargar partida: enemigos que quedaban (0 = oleada entera)
     private SoupFlood activeSoup;
+
+    // Receta de una oleada: cuantos, que mezcla (pesos), a que ritmo y cuanto mas rapidos que de normal.
+    private struct WaveDef
+    {
+        public int count;
+        public float interval;
+        public float chicken, flyer, roller, curry;   // pesos relativos (no hace falta que sumen 100)
+        public float speedMul;
+
+        public WaveDef(int count, float interval, float chicken, float flyer, float roller, float curry, float speedMul)
+        {
+            this.count = count; this.interval = interval;
+            this.chicken = chicken; this.flyer = flyer; this.roller = roller; this.curry = curry;
+            this.speedMul = speedMul;
+        }
+    }
+
+    // La 4 (sopa) y la del jefe no usan la tabla. La fila 4 solo vale si se desactiva la sopa.
+    private WaveDef GetWaveDef(int wave)
+    {
+        switch (wave)
+        {
+            case 1:  return new WaveDef(12, 1.3f, 100,   0,  0,  0, 1.00f);
+            case 2:  return new WaveDef(18, 1.0f,  75,  25,  0,  0, 1.00f);
+            case 3:  return new WaveDef(24, 0.8f,  55,  25, 20,  0, 1.00f);
+            case 4:  return new WaveDef(27, 0.75f, 45,  25, 15, 15, 1.05f);
+            case 5:  return new WaveDef(30, 0.7f,  30,  20, 20, 30, 1.10f);
+            default:
+                // Si se sigue mas alla (sin jefe): la receta de la 5 y cada vez mas, mas rapido y mas veloz.
+                int extra = wave - 5;
+                return new WaveDef(30 + 6 * extra,
+                                   Mathf.Max(minSpawnInterval, 0.7f - 0.05f * extra),
+                                   30, 20, 20, 30,
+                                   1.10f + 0.05f * extra);
+        }
+    }
+
+    private WaveDef currentDef;
 
     private void Start()
     {
@@ -288,12 +331,16 @@ public class WaveSpawner : MonoBehaviour
             yield break;
         }
 
-        totalThisWave = resumeCount > 0 ? resumeCount : enemiesPerWave + enemiesAddedPerWave * (wave - 1);
+        currentDef = GetWaveDef(wave);
+
+        int plannedTotal = useWaveTable ? currentDef.count : enemiesPerWave + enemiesAddedPerWave * (wave - 1);
+        totalThisWave = resumeCount > 0 ? resumeCount : plannedTotal;
         resumeCount = 0;
         spawnedThisWave = 0;
 
-        float interval = Mathf.Max(minSpawnInterval,
-                                   spawnInterval - intervalReductionPerWave * (wave - 1));
+        float interval = useWaveTable
+            ? Mathf.Max(minSpawnInterval, currentDef.interval)
+            : Mathf.Max(minSpawnInterval, spawnInterval - intervalReductionPerWave * (wave - 1));
 
         Debug.Log($"[WaveSpawner] Oleada {wave}: {totalThisWave} enemigos, uno cada {interval:0.00}s.");
 
@@ -331,28 +378,55 @@ public class WaveSpawner : MonoBehaviour
 
     private void Prune() => alive.RemoveAll(e => e == null);
 
+    private enum Kind { Chicken, Flyer, Roller, Curry }
+
+    // Elige el tipo de enemigo: por pesos de la tabla, o por las probabilidades sueltas si la tabla esta apagada.
+    private Kind PickKind()
+    {
+        if (useWaveTable)
+        {
+            float wF = flyerPrefab != null ? currentDef.flyer : 0f;
+            float wR = rollerPrefab != null ? currentDef.roller : 0f;
+            float wC = curryEnabled ? currentDef.curry : 0f;
+            float wP = Mathf.Max(0.01f, currentDef.chicken);
+
+            float roll = Random.value * (wP + wF + wR + wC);
+            if (roll < wF) return Kind.Flyer;
+            roll -= wF;
+            if (roll < wR) return Kind.Roller;
+            roll -= wR;
+            if (roll < wC) return Kind.Curry;
+            return Kind.Chicken;
+        }
+
+        if (flyerPrefab != null && currentWave >= flyerFromWave && Random.value < flyerChance) return Kind.Flyer;
+        if (rollerPrefab != null && currentWave >= rollerFromWave && Random.value < rollerChance) return Kind.Roller;
+        if (curryEnabled && currentWave >= curryFromWave && Random.value < curryChance) return Kind.Curry;
+        return Kind.Chicken;
+    }
+
     private void SpawnOne()
     {
         Vector3 position = PickPosition();
+        Kind kind = PickKind();
 
-        bool flyer = flyerPrefab != null
-                  && currentWave >= flyerFromWave
-                  && Random.value < flyerChance;
-
-        bool roller = !flyer
-                   && rollerPrefab != null
-                   && currentWave >= rollerFromWave
-                   && Random.value < rollerChance;
-
-        bool curry = !flyer && !roller
-                  && curryEnabled
-                  && currentWave >= curryFromWave
-                  && Random.value < curryChance;
-
-        GameObject prefab = flyer ? flyerPrefab : roller ? rollerPrefab : enemyPrefab;
+        bool flyer = kind == Kind.Flyer;
         if (flyer) position += Vector3.up * flyerSpawnHeight;
 
-        GameObject spawned = curry ? CurryEnemy.Create(position) : Instantiate(prefab, position, Quaternion.identity);
+        GameObject spawned;
+        if (kind == Kind.Curry) spawned = CurryEnemy.Create(position);
+        else spawned = Instantiate(flyer ? flyerPrefab : kind == Kind.Roller ? rollerPrefab : enemyPrefab, position, Quaternion.identity);
+
+        // Mas rapidos segun la oleada. La croqueta se deja como esta (ya tiene su dificultad ajustada).
+        if (useWaveTable && currentDef.speedMul > 1.001f)
+        {
+            EnemyChaser chaser = spawned.GetComponent<EnemyChaser>();
+            if (chaser != null) chaser.speed *= currentDef.speedMul;
+
+            EnemyFlyer fly = spawned.GetComponent<EnemyFlyer>();
+            if (fly != null) fly.flySpeed *= currentDef.speedMul;
+        }
+
         if (!flyer) spawned.AddComponent<StuckRescue>();   // desatasca a los enemigos de tierra
         alive.Add(spawned);
     }

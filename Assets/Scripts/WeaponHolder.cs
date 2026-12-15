@@ -23,6 +23,11 @@ public class WeaponHolder : MonoBehaviour
     [Header("Postura en tercera persona (relativa al jugador)")]
     public Vector3 thirdPersonOffset = new Vector3(0.55f, 1f, 0.25f);
 
+    [Header("Camara")]
+    [Tooltip("Plano de corte cercano de la camara. Con el valor por defecto de Unity (0.3) el bote, que queda muy cerca, " +
+             "se corta y se ve su interior. Se baja a este valor al empezar. 0 = no tocar.")]
+    public float nearClip = 0.04f;
+
     [Header("Retroceso")]
     public float kickBack = 0.12f;
     public float kickRotation = 14f;
@@ -36,10 +41,47 @@ public class WeaponHolder : MonoBehaviour
         if (cameraRig == null) cameraRig = FindFirstObjectByType<CameraController>();
         if (player == null) player = transform.parent;
 
+        FixNearClip();
+        FixMaterials();
+
         if (cameraRig == null)
             Debug.LogError("[WeaponHolder] No encuentro el CameraController.", this);
         if (player == null)
             Debug.LogError("[WeaponHolder] Sin Player asignado y sin padre.", this);
+    }
+
+    // Baja el near clip de la camara para que el bote no se recorte al estar pegado a ella.
+    private void FixNearClip()
+    {
+        if (nearClip <= 0f) return;
+
+        Camera cam = cameraRig != null ? cameraRig.GetComponentInChildren<Camera>() : null;
+        if (cam == null) cam = Camera.main;
+        if (cam == null || cam.nearClipPlane <= nearClip) return;
+
+        Debug.Log($"[WeaponHolder] Near clip de la camara: {cam.nearClipPlane:0.00} -> {nearClip:0.00}");
+        cam.nearClipPlane = nearClip;
+    }
+
+    // Si el modelo del bote llego con material transparente, se pasa a opaco (si no, se ve a traves y se ve el interior).
+    private void FixMaterials()
+    {
+        foreach (Renderer rend in GetComponentsInChildren<Renderer>(true))
+        {
+            foreach (Material m in rend.materials)
+            {
+                if (m == null || !m.HasProperty("_Surface") || m.GetFloat("_Surface") < 0.5f) continue;
+
+                m.SetFloat("_Surface", 0f);
+                m.SetOverrideTag("RenderType", "Opaque");
+                m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", 1f);
+                if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", 0f);
+                if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 1f);
+                m.renderQueue = 2000;
+                Debug.Log($"[WeaponHolder] Material '{m.name}' era transparente: pasado a opaco.");
+            }
+        }
     }
 
     // La llama PlayerShooting en cada disparo.
