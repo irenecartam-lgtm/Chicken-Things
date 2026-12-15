@@ -20,7 +20,7 @@ public class DeathDebris : MonoBehaviour
     [Tooltip("Cada bote vale esto en bolitas: asi caen menos botes pero la cuenta total es la misma.")]
     public int bolitasPerBottle = 3;
     [Tooltip("Altura sobre el suelo a la que flotan los botes.")]
-    public float hoverHeight = 0.3f;
+    public float hoverHeight = 0.07f;
     [Tooltip("Tamaño del bote en metros.")]
     public float bottleSize = 0.45f;
     [Tooltip("Tope de botes a la vez en la escena (el modelo 3D tiene muchos triangulos).")]
@@ -121,7 +121,10 @@ public class DeathDebris : MonoBehaviour
         {
             Vector2 disc = Random.insideUnitCircle * scatterRadius;
             Vector3 spot = center + new Vector3(disc.x, 0f, disc.y);
-            Vector3 hover = new Vector3(spot.x, FindGroundY(spot) + hoverHeight, spot.z);
+            // Altura del suelo: un solo calculo (SauceBottle.TryGroundY). El bote cae directo a su sitio, sin saltos.
+            float groundY;
+            if (!SauceBottle.TryGroundY(spot, center.y + 3f, out groundY)) groundY = FindGroundY(spot);
+            Vector3 hover = new Vector3(spot.x, groundY + hoverHeight, spot.z);
 
             // Reparte las bolitas totales entre los botes (el primero se lleva el resto si no sale exacto).
             int value = total / bottles + (i < total % bottles ? 1 : 0);

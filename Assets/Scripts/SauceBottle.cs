@@ -9,7 +9,7 @@ public class SauceBottle : MonoBehaviour
 {
     [Header("Movimiento")]
     public float spinSpeed = 90f;      // grados por segundo
-    public float bobHeight = 0.06f;
+    public float bobHeight = 0.05f;
     public float bobSpeed = 2.2f;
     public float tilt = 12f;
 
@@ -39,6 +39,7 @@ public class SauceBottle : MonoBehaviour
         bodyMesh = capMesh = labelMesh = null;
         modelPrefab = null;
         modelChecked = false;
+        loggedGround = false;
         bodyMaterials.Clear();
         capMaterial = labelMaterial = null;
     }
@@ -57,7 +58,7 @@ public class SauceBottle : MonoBehaviour
         {
             // Sin modelo 3D: bote hecho por codigo, del color de una salsa.
             EnsureAssets();
-            vis.transform.localPosition = new Vector3(0f, -0.4f * size, 0f);   // el centro del bote queda en el punto de recogida
+            vis.transform.localPosition = Vector3.zero;   // la base del bote queda en el punto de recogida (casi pegada al suelo)
 
             AddPart(vis.transform, "Cuerpo", bodyMesh, GetBodyMaterial(color));
             AddPart(vis.transform, "Tapon", capMesh, capMaterial);
@@ -106,33 +107,54 @@ public class SauceBottle : MonoBehaviour
     private static void MeasureModel()
     {
         GameObject tmp = Object.Instantiate(modelPrefab, Vector3.zero, Quaternion.identity);
-        Bounds b = Combined(tmp);
 
-        modelRotation = Quaternion.identity;
-        Vector3 s = b.size;
-        if (s.y < Mathf.Max(s.x, s.z) * 0.9f)
-            modelRotation = s.x >= s.z ? Quaternion.Euler(0f, 0f, 90f) : Quaternion.Euler(90f, 0f, 0f);
-
-        if (flipModel) modelRotation = Quaternion.Euler(180f, 0f, 0f) * modelRotation;
-
-        tmp.transform.rotation = modelRotation;
-        b = Combined(tmp);
-
-        float longest = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
-        modelFit = longest > 0.0001f ? 1f / longest : 1f;
-        modelOffset = b.center;
+        // Puntos (esquinas de la caja de cada malla) en el espacio del modelo, sin girar.
+        List<Vector3> pts = new List<Vector3>();
+        foreach (MeshFilter mf in tmp.GetComponentsInChildren<MeshFilter>())
+        {
+            if (mf.sharedMesh == null) continue;
+            Bounds mb = mf.sharedMesh.bounds;
+            Matrix4x4 m = mf.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                pts.Add(m.MultiplyPoint3x4(corner));
+            }
+        }
+        foreach (SkinnedMeshRenderer sm in tmp.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            Bounds mb = sm.localBounds;
+            Matrix4x4 m = sm.transform.localToWorldMatrix;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                pts.Add(m.MultiplyPoint3x4(corner));
+            }
+        }
 
         tmp.SetActive(false);
         Object.Destroy(tmp);
+
+        if (pts.Count == 0) { modelRotation = Quaternion.identity; modelFit = 1f; modelOffset = Vector3.zero; return; }
+
+        Vector3 size = BoundsOf(pts, Quaternion.identity).size;
+
+        modelRotation = Quaternion.identity;
+        if (size.y < Mathf.Max(size.x, size.z) * 0.9f)
+            modelRotation = size.x >= size.z ? Quaternion.Euler(0f, 0f, 90f) : Quaternion.Euler(90f, 0f, 0f);
+
+        if (flipModel) modelRotation = Quaternion.Euler(180f, 0f, 0f) * modelRotation;
+
+        Bounds b = BoundsOf(pts, modelRotation);
+        float longest = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+        modelFit = longest > 0.0001f ? 1f / longest : 1f;
+        modelOffset = new Vector3(b.center.x, b.min.y, b.center.z);   // centrado en horizontal y con la base en y = 0
     }
 
-    private static Bounds Combined(GameObject go)
+    private static Bounds BoundsOf(List<Vector3> pts, Quaternion rot)
     {
-        Renderer[] rs = go.GetComponentsInChildren<Renderer>();
-        if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.one);
-
-        Bounds b = rs[0].bounds;
-        for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+        Bounds b = new Bounds(rot * pts[0], Vector3.zero);
+        for (int i = 1; i < pts.Count; i++) b.Encapsulate(rot * pts[i]);
         return b;
     }
 
@@ -147,12 +169,43 @@ public class SauceBottle : MonoBehaviour
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
+    private static bool loggedGround;
+
+    // UNICO sitio donde se calcula la altura del suelo para los botes (lo usa DeathDebris al soltarlos).
+    // Lanza un rayo hacia abajo desde "fromY" e ignora arboles, enemigos, jugador, otros botes y bolas de fuego.
+    public static bool TryGroundY(Vector3 xz, float fromY, out float groundY)
+    {
+        groundY = 0f;
+        RaycastHit[] hits = Physics.RaycastAll(new Vector3(xz.x, fromY, xz.z), Vector3.down, 40f, ~0, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        bool found = false;
+
+        foreach (RaycastHit h in hits)
+        {
+            Collider c = h.collider;
+            if (c.GetComponentInParent<EnemyHealth>() != null) continue;
+            if (c.GetComponentInParent<PlayerController>() != null) continue;
+            if (c.GetComponentInParent<SauceBottle>() != null) continue;
+            if (c.GetComponentInParent<BossFireball>() != null) continue;
+            if (c.transform.root.name == "Decoracion" || (c.transform.parent != null && c.transform.parent.name == "Decoracion")) continue;
+            if (h.distance < best) { best = h.distance; groundY = h.point.y; found = true; }
+        }
+
+        if (found && !loggedGround)
+        {
+            loggedGround = true;
+            Debug.Log($"[SauceBottle] Suelo detectado en y={groundY:0.00} (rayo desde y={fromY:0.00}).");
+        }
+        return found;
+    }
+
     private void Update()
     {
         if (visual == null) return;
 
+
         float t = Time.time * bobSpeed + phase;
-        visual.localPosition = visualBase + Vector3.up * (Mathf.Sin(t) * bobHeight);
+        visual.localPosition = visualBase + Vector3.up * ((Mathf.Sin(t) * 0.5f + 0.5f) * bobHeight);   // solo sube desde el suelo, nunca se hunde
         visual.localRotation = Quaternion.Euler(tilt, Time.time * spinSpeed + phase * 57f, Mathf.Sin(t * 0.7f) * 4f);
     }
 
