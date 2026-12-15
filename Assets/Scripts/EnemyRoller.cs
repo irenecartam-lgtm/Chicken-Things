@@ -54,13 +54,17 @@ public class EnemyRoller : MonoBehaviour
     private Vector3 modelStartPos;
     private Quaternion modelStartRot;
 
-    // Pose "tumbada": el modelo es un cilindro largo (una croqueta). Se tumba para que su eje largo quede horizontal
-    // y de lado respecto a la direccion de avance, y rueda girando SOBRE ESE EJE, como un rodillo, no de punta.
+    // El modelo gira alrededor de SU CENTRO, y ese centro se coloca en el centro de la bola de colision (0.5 sobre el suelo).
+    // Asi nunca flota: la croqueta se arrastra y rueda por el suelo, y al cargar da vueltas descontroladas.
     private bool hasPose;
-    private Quaternion poseLay = Quaternion.identity;
-    private Vector3 posePivot;
-    private Vector3 poseDrop;
-    private float rollAngle;
+    private Vector3 posePivot;                       // centro de la malla en el espacio del padre
+    private Quaternion tumble = Quaternion.identity; // giro acumulado del modelo
+    private Vector3 poseDrop;                    // baja el modelo hasta que toque el suelo
+    private float visualRadius = 0.25f;          // radio real de la croqueta (para que el giro case con el avance)
+    private Quaternion layRot = Quaternion.identity; // pose tumbada de rodillo (eje largo de lado)
+    private Vector3 spinAxis = Vector3.right;
+    private float spinTimer;
+    private const float CrazySpinDegrees = 900f;     // grados por segundo al cargar
 
     [Header("Color de reserva")]
     [Tooltip("Si el modelo llega sin textura (aparece blanco), se pinta de este color de rebozado dorado.")]
@@ -128,7 +132,7 @@ public class EnemyRoller : MonoBehaviour
             gameObject.AddComponent<EnemyHealthBar>();
     }
 
-    // Mira cual es el eje largo de la malla y calcula como tumbarla sobre el suelo (sin importar como venga orientado el FBX).
+    // Busca el centro de la malla para girar el modelo alrededor de el (sin importar como venga el FBX).
     private void SetupLayPose()
     {
         MeshFilter mf = model.GetComponentInChildren<MeshFilter>();
@@ -136,33 +140,73 @@ public class EnemyRoller : MonoBehaviour
         if (mf == null || mf.sharedMesh == null || parent == null) return;
 
         Bounds b = mf.sharedMesh.bounds;
-        Vector3 s = mf.transform.lossyScale;
-        Vector3 ext = new Vector3(b.extents.x * Mathf.Abs(s.x), b.extents.y * Mathf.Abs(s.y), b.extents.z * Mathf.Abs(s.z));
-
+        Vector3 sc = mf.transform.lossyScale;
+        Vector3 ext = new Vector3(b.extents.x * Mathf.Abs(sc.x), b.extents.y * Mathf.Abs(sc.y), b.extents.z * Mathf.Abs(sc.z));
         int longest = ext.x >= ext.y && ext.x >= ext.z ? 0 : (ext.y >= ext.z ? 1 : 2);
         Vector3 axisLocal = longest == 0 ? Vector3.right : (longest == 1 ? Vector3.up : Vector3.forward);
-        float radius = (ext.x + ext.y + ext.z - ext[longest]) * 0.5f;   // media de los dos ejes cortos
 
+        // Tumba la croqueta: su eje largo queda horizontal y de lado (eje X del cuerpo), como un rodillo.
         Vector3 longInParent = parent.InverseTransformDirection(mf.transform.TransformDirection(axisLocal)).normalized;
-        poseLay = Quaternion.FromToRotation(longInParent, Vector3.right);
+        tumble = Quaternion.FromToRotation(longInParent, Vector3.right);
+        layRot = tumble;
+
         posePivot = parent.InverseTransformPoint(mf.transform.TransformPoint(b.center));
 
-        // Tumbada, la croqueta es mas baja que el collider: se baja para que toque el suelo.
-        Collider col = GetComponent<Collider>();
-        float bottom = col != null ? col.bounds.extents.y : radius;
-        poseDrop = Vector3.down * Mathf.Max(0f, bottom - radius);
-
-        rollRadius = Mathf.Max(0.05f, radius);   // asi el giro coincide con la velocidad del suelo
+        // El cuerpo de colision es mas grande que la croqueta tumbada: se baja el modelo para que toque el suelo.
+        visualRadius = Mathf.Max(0.05f, (ext.x + ext.y + ext.z - ext[longest]) * 0.5f);
+        float bottomY = float.MaxValue;
+        foreach (Collider c in GetComponents<Collider>()) bottomY = Mathf.Min(bottomY, c.bounds.min.y);
+        float colBottom = bottomY == float.MaxValue ? visualRadius : transform.position.y - bottomY;
+        float dropWorld = Mathf.Max(0f, colBottom - visualRadius);
+        poseDrop = Vector3.down * (dropWorld / Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.y)));
         hasPose = true;
+    }
+
+    [Tooltip("Cuanto se hunde la croqueta en el suelo (m). Sube si aun flota, baja si se come el suelo.")]
+    public float sink = 0.03f;
+
+    // Distancia a bajar el modelo para que toque el suelo REAL (mide con un rayo hacia abajo).
+    private Vector3 GroundDrop()
+    {
+        Vector3 origin = transform.position + Vector3.up * 0.3f;
+        RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 6f, ~0, QueryTriggerInteraction.Ignore);
+        float bestDist = float.MaxValue;
+        float groundY = 0f;
+        bool found = false;
+        foreach (RaycastHit h in hits)
+        {
+            if (h.collider.transform.IsChildOf(transform)) continue;
+            if (h.collider.GetComponentInParent<EnemyHealth>() != null) continue;
+            if (h.collider.GetComponentInParent<PlayerController>() != null) continue;
+            if (h.distance < bestDist) { bestDist = h.distance; groundY = h.point.y; found = true; }
+        }
+        if (!found) return poseDrop;
+
+        float dropWorld = transform.position.y - (groundY + visualRadius - sink);
+        dropWorld = Mathf.Clamp(dropWorld, 0f, 1.5f);
+        return Vector3.down * (dropWorld / Mathf.Max(0.01f, Mathf.Abs(transform.lossyScale.y)));
     }
 
     private void ApplyPose(Vector3 shake)
     {
         if (!hasPose || model == null) return;
 
-        Quaternion rel = Quaternion.AngleAxis(rollAngle, Vector3.right) * poseLay;
-        model.localRotation = rel * modelStartRot;
-        model.localPosition = posePivot + rel * (modelStartPos - posePivot) + poseDrop + shake;
+        model.localRotation = tumble * modelStartRot;
+        model.localPosition = -(tumble * (posePivot - modelStartPos)) + GroundDrop() + shake;   // el centro del modelo queda en el centro del cuerpo
+    }
+
+    // Da vueltas con un eje al azar que cambia cada pocas decimas de segundo: giro a lo loco.
+    private void CrazySpin(float dt)
+    {
+        spinTimer -= dt;
+        if (spinTimer <= 0f)
+        {
+            spinAxis = Random.onUnitSphere;
+            spinTimer = Random.Range(0.12f, 0.35f);
+        }
+
+        tumble = Quaternion.AngleAxis(CrazySpinDegrees * dt, spinAxis) * tumble;
+        ApplyPose(Vector3.zero);
     }
 
     private void Start()
@@ -195,6 +239,14 @@ public class EnemyRoller : MonoBehaviour
             case State.Approach:
                 MoveHorizontal(dirToPlayer * speed);
                 Face(dirToPlayer);
+                if (hasPose)
+                {
+                    // Se arrastra rodando por el suelo: el giro va con la velocidad real.
+                    Vector3 flat = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+                    float rollDeg = flat.magnitude / visualRadius * Mathf.Rad2Deg * dt;
+                    tumble = Quaternion.AngleAxis(rollDeg, Vector3.right) * tumble;
+                    ApplyPose(Vector3.zero);
+                }
                 if (toPlayer.magnitude <= chargeRange) SetState(State.Aim);
                 break;
 
@@ -203,7 +255,11 @@ public class EnemyRoller : MonoBehaviour
                 Face(dirToPlayer);
                 if (model != null)
                 {
-                    if (hasPose) ApplyPose(Random.insideUnitSphere * shakeAmount);
+                    if (hasPose)
+                    {
+                        tumble = Quaternion.Slerp(tumble, layRot, 10f * dt);
+                        ApplyPose(Random.insideUnitSphere * shakeAmount);
+                    }
                     else model.localPosition = modelStartPos + Random.insideUnitSphere * shakeAmount;
                 }
 
@@ -224,16 +280,8 @@ public class EnemyRoller : MonoBehaviour
 
                 if (model != null)
                 {
-                    float degrees = chargeSpeed / Mathf.Max(0.05f, rollRadius) * Mathf.Rad2Deg * dt;
-                    if (hasPose)
-                    {
-                        rollAngle += degrees;
-                        ApplyPose(Vector3.zero);
-                    }
-                    else
-                    {
-                        model.Rotate(transform.right, degrees, Space.World);
-                    }
+                    if (hasPose) CrazySpin(dt);
+                    else model.Rotate(transform.right, chargeSpeed / Mathf.Max(0.05f, rollRadius) * Mathf.Rad2Deg * dt, Space.World);
                 }
 
                 if (stateTimer >= maxChargeTime) SetState(State.Dizzy);
@@ -243,12 +291,18 @@ public class EnemyRoller : MonoBehaviour
                 MoveHorizontal(Vector3.zero);
                 if (model != null)
                 {
-                    if (hasPose) ApplyPose(Vector3.zero);   // se queda tumbada, parada
+                    if (hasPose)
+                    {
+                        // Mareada: se va poniendo otra vez tumbada como un rodillo.
+                        tumble = Quaternion.Slerp(tumble, layRot, 6f * dt);
+                        ApplyPose(Vector3.zero);
+                    }
                     else model.localRotation = Quaternion.Slerp(model.localRotation, modelStartRot, 5f * dt);
                 }
 
                 if (stateTimer >= dizzyTime)
                 {
+                    tumble = layRot;
                     ResetModel();
                     SetState(State.Approach);
                 }
@@ -279,8 +333,7 @@ public class EnemyRoller : MonoBehaviour
     private void ResetModel()
     {
         if (model == null) return;
-        rollAngle = 0f;
-        if (hasPose) { ApplyPose(Vector3.zero); return; }
+        if (hasPose) { ApplyPose(Vector3.zero); return; }   // el giro acumulado se mantiene para que no pegue saltos
         model.localPosition = modelStartPos;
         model.localRotation = modelStartRot;
     }

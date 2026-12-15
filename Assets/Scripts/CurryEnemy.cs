@@ -62,8 +62,70 @@ public class CurryEnemy : MonoBehaviour
 
     // ------------------------------------------------------------------ Modelo
 
+    // ---- Modelo 3D propio (opcional) ----
+    // Si en Assets/Resources hay un modelo llamado "pollo_curry" (.fbx o .glb), se usa ese en vez del plato hecho por codigo.
+    private const string ModelResourceName = "pollo_curry";
+    private const float ModelTargetHeight = 1.3f;   // alto del modelo 3D en metros
+    private const float ModelMaxWidth = 1.7f;     // si el modelo es muy ancho, se reduce hasta que quepa
+    private const float ModelYawOffset = 0f;      // grados: gira el modelo si mira hacia un lado (prueba 90, 180 o -90)
+
+    // Pone el modelo 3D con los pies en el suelo y centrado. Devuelve false si no hay modelo en Resources.
+    private bool TryBuildFromModel()
+    {
+        GameObject prefab = Resources.Load<GameObject>(ModelResourceName);
+        if (prefab == null) return false;
+
+        // Mide el modelo con una copia temporal (esquinas de la caja de cada malla).
+        GameObject tmp = Instantiate(prefab, Vector3.zero, Quaternion.identity);
+        List<Vector3> pts = new List<Vector3>();
+        foreach (MeshFilter mf in tmp.GetComponentsInChildren<MeshFilter>())
+            AddCorners(pts, mf.sharedMesh != null ? mf.sharedMesh.bounds : new Bounds(), mf.sharedMesh != null, mf.transform.localToWorldMatrix);
+        foreach (SkinnedMeshRenderer sm in tmp.GetComponentsInChildren<SkinnedMeshRenderer>())
+            AddCorners(pts, sm.localBounds, true, sm.transform.localToWorldMatrix);
+        tmp.SetActive(false);
+        Destroy(tmp);
+
+        if (pts.Count == 0) return false;
+
+        Bounds b = new Bounds(pts[0], Vector3.zero);
+        for (int i = 1; i < pts.Count; i++) b.Encapsulate(pts[i]);
+
+        float fit = ModelTargetHeight / Mathf.Max(0.0001f, b.size.y);
+        float width = Mathf.Max(b.size.x, b.size.z) * fit;
+        if (width > ModelMaxWidth) fit *= ModelMaxWidth / width;
+
+        model = new GameObject("Modelo").transform;
+        model.SetParent(transform, false);
+        model.localPosition = new Vector3(0f, -HalfHeight, 0f);   // los pies donde acaba la capsula
+        model.localRotation = Quaternion.Euler(0f, ModelYawOffset, 0f);
+
+        GameObject inst = Instantiate(prefab, model);
+        inst.name = "ModeloCurry";
+        inst.transform.localScale = Vector3.one * fit;
+        inst.transform.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z) * fit;
+
+        foreach (Collider c in inst.GetComponentsInChildren<Collider>()) Destroy(c);   // la fisica es solo la capsula del cuerpo
+
+        chunks = new Transform[0];
+        chunkStart = new Vector3[0];
+        phase = Random.value * 6.28f;
+        return true;
+    }
+
+    private static void AddCorners(List<Vector3> pts, Bounds mb, bool valid, Matrix4x4 m)
+    {
+        if (!valid) return;
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+            pts.Add(m.MultiplyPoint3x4(corner));
+        }
+    }
+
     private void BuildModel()
     {
+        if (TryBuildFromModel()) return;
+
         Random.State saved = Random.state;
         Random.InitState(Random.Range(0, 100000));
 

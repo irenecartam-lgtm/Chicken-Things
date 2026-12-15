@@ -195,7 +195,13 @@ public class DeathDebris : MonoBehaviour
         while (registry.Count > Mathf.Max(1, cap))
         {
             GameObject old = registry.Dequeue();
-            if (old != null) Destroy(old);
+            if (old != null)
+            {
+                // Si hay demasiados a la vez, el mas antiguo se recoge solo: asi el jugador nunca pierde bolitas por el tope.
+                DebrisPickup lost = old.GetComponent<DebrisPickup>();
+                if (lost != null && SauceInventory.Instance != null) SauceInventory.Instance.bolitas += lost.value;
+                Destroy(old);
+            }
         }
     }
 

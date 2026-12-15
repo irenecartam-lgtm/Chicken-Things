@@ -40,7 +40,7 @@ public class WaveSpawner : MonoBehaviour
     [Range(0f, 1f)] public float rollerChance = 0.25f;
 
     [Tooltip("Oleada a partir de la cual empiezan a aparecer croquetas.")]
-    public int rollerFromWave = 3;
+    public int rollerFromWave = 3;   // la escena guarda su propio valor: se cambia en el Inspector del WaveSpawner
 
     [Header("Pollo al curry (zigzag)")]
     [Tooltip("Sale sin prefab: el modelo se construye por codigo.")]
@@ -341,7 +341,7 @@ public class WaveSpawner : MonoBehaviour
 
         bool roller = !flyer
                    && rollerPrefab != null
-                   && currentWave >= Mathf.Max(rollerFromWave, 3)   // las croquetas nunca salen antes de la oleada 3 (aunque la escena diga otra cosa)
+                   && currentWave >= rollerFromWave
                    && Random.value < rollerChance;
 
         bool curry = !flyer && !roller

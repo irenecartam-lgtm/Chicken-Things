@@ -50878,7 +50878,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1898030118997231578, guid: ddbe6e81dd14b3849acb214270dc85d2, type: 3}
       propertyPath: bossWave
-      value: 6
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 1898030118997231578, guid: ddbe6e81dd14b3849acb214270dc85d2, type: 3}
       propertyPath: maxAlive
@@ -50922,7 +50922,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1898030118997231578, guid: ddbe6e81dd14b3849acb214270dc85d2, type: 3}
       propertyPath: rollerFromWave
-      value: 1
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 1898030118997231578, guid: ddbe6e81dd14b3849acb214270dc85d2, type: 3}
       propertyPath: enemiesAddedPerWave
