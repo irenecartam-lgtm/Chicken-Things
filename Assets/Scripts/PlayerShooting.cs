@@ -46,8 +46,12 @@ public class PlayerShooting : MonoBehaviour
         {
             Vector3 s = muzzle.lossyScale;
             if (Mathf.Abs(s.x) < 0.0001f || Mathf.Abs(s.y) < 0.0001f || Mathf.Abs(s.z) < 0.0001f)
-                Debug.LogError("[PlayerShooting] El Muzzle tiene algun eje de Scale a 0. " +
-                               "Ponlo a (1,1,1) o la direccion de disparo sera incorrecta.", muzzle);
+            {
+                // Con un eje a 0, TransformPoint/TransformVector aplastan las posiciones y la direccion de disparo sale mal.
+                // Se arregla solo: el Muzzle es un punto vacio y su escala no importa.
+                muzzle.localScale = Vector3.one;
+                Debug.LogWarning("[PlayerShooting] El Muzzle tenia algun eje de Scale a 0: se ha puesto a (1,1,1).", muzzle);
+            }
         }
     }
 

@@ -105,7 +105,10 @@ public class CameraController : MonoBehaviour
     }
 
     private void OnEnable()  { SetCursorLocked(true); }
-    private void OnDisable() { SetCursorLocked(false); SetBodyHidden(false); }
+    // OJO: al pausar, GameManager desactiva este script. Si aqui se volviera a mostrar el cuerpo, el nugget
+    // aparecia de golpe alrededor de la camara ("se come" la vista por los lados). El cuerpo solo se restaura al destruirse.
+    private void OnDisable() { SetCursorLocked(false); }
+    private void OnDestroy() { SetBodyHidden(false); }
 
     private void Update()
     {

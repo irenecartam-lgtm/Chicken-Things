@@ -20,9 +20,9 @@ public class DeathDebris : MonoBehaviour
     [Tooltip("Cada bote vale esto en bolitas: asi caen menos botes pero la cuenta total es la misma.")]
     public int bolitasPerBottle = 3;
     [Tooltip("Altura sobre el suelo a la que flotan los botes.")]
-    public float hoverHeight = 0.07f;
+    public float bottleLift = 0.06f;
     [Tooltip("Tamaño del bote en metros.")]
-    public float bottleSize = 0.45f;
+    public float bottleHeight = 0.4f;
     [Tooltip("Tope de botes a la vez en la escena (el modelo 3D tiene muchos triangulos).")]
     public int maxBottlesInScene = 45;
 
@@ -108,6 +108,8 @@ public class DeathDebris : MonoBehaviour
     }
 
     // Botes de salsa: pieceCount bolitas repartidas en varios botes (cada uno con el color de una salsa).
+    private static bool loggedBottle;
+
     private void BurstBottles()
     {
         int per = Mathf.Max(1, bolitasPerBottle);
@@ -121,10 +123,18 @@ public class DeathDebris : MonoBehaviour
         {
             Vector2 disc = Random.insideUnitCircle * scatterRadius;
             Vector3 spot = center + new Vector3(disc.x, 0f, disc.y);
-            // Altura del suelo: un solo calculo (SauceBottle.TryGroundY). El bote cae directo a su sitio, sin saltos.
+            // Mismo calculo en dos pasos que antes hacia el bote al caer (y que si encontraba el suelo bueno):
+            // 1) altura aproximada con FindGroundY, 2) rayo mas alto desde ahi para dar con el suelo de verdad.
+            float firstGuess = FindGroundY(spot);
             float groundY;
-            if (!SauceBottle.TryGroundY(spot, center.y + 3f, out groundY)) groundY = FindGroundY(spot);
-            Vector3 hover = new Vector3(spot.x, groundY + hoverHeight, spot.z);
+            if (!SauceBottle.TryGroundY(spot, firstGuess + bottleLift + 3f, out groundY)) groundY = firstGuess;
+            Vector3 hover = new Vector3(spot.x, groundY + bottleLift, spot.z);
+
+            if (!loggedBottle)
+            {
+                loggedBottle = true;
+                Debug.Log($"[DeathDebris] Bote: enemigo y={center.y:0.00}, primer calculo y={firstGuess:0.00}, suelo final y={groundY:0.00}, bote y={hover.y:0.00}");
+            }
 
             // Reparte las bolitas totales entre los botes (el primero se lleva el resto si no sale exacto).
             int value = total / bottles + (i < total % bottles ? 1 : 0);
@@ -133,7 +143,7 @@ public class DeathDebris : MonoBehaviour
             if (inv != null && inv.sauces != null && inv.sauces.Length > 0)
                 color = inv.sauces[Random.Range(0, inv.sauces.Length)].color;
 
-            GameObject bottle = SauceBottle.Create(center + Vector3.up * 0.5f, hover, color, bottleSize, value);
+            GameObject bottle = SauceBottle.Create(center + Vector3.up * 0.5f, hover, color, bottleHeight, value);
             Register(bottle, maxBottlesInScene);
         }
     }
